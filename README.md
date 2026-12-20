@@ -10,3 +10,6 @@ Create `observatory-config.json` in the website root containing `{"projectionUrl
 - Constitution v3.1 allocation is displayed as target, never as realized funding or APY. No trade or wallet signing operations are provided.
  
 Deploy repository root on Vercel (Other framework). Agent/PnL data remains unavailable until the TATD-SOL backend supplies this contract.
+
+## Offline browser checks
+Run `python3 -B tests/observatory_browser.py` with Playwright and Chrome installed. Requests are intercepted in memory. Synthetic fixtures never reach the public projection.
