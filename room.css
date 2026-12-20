@@ -1,0 +1,31 @@
+html{scroll-behavior:smooth;scroll-padding-top:14px}
+#room{border:1px solid var(--line);margin-bottom:36px}
+#space{position:relative;background:radial-gradient(ellipse at center,#17181a,#0b0b0c 74%);overflow:hidden;height:clamp(420px,53vh,640px)}
+#world{width:100%;height:100%;touch-action:none;cursor:grab}
+#world:active{cursor:grabbing}
+.tools{position:absolute;inset:16px 18px auto;display:flex;align-items:center;justify-content:space-between;font-size:10px;color:var(--muted);pointer-events:none}
+.tools>div{pointer-events:auto;background:var(--bg)}
+.tools.bottom{top:auto;bottom:15px}
+.bottom button{font-size:12px;padding:6px 10px;margin-left:4px}
+#keys{display:grid;grid-template-columns:repeat(4,1fr);background:var(--panel)}
+#keys button{display:flex;gap:14px;align-items:center;text-align:left;padding:18px;border:1px solid var(--line);border-radius:0;color:var(--tone);font-size:13px;letter-spacing:1px}
+#keys small{display:block;color:var(--muted);margin-top:5px;letter-spacing:0;font-size:11px}
+#keys button:hover,#keys button[aria-pressed=true]{background:color-mix(in srgb,var(--tone) 7%,transparent);box-shadow:inset 0 2px var(--tone)}
+#performance h2,#who{font-size:24px;letter-spacing:-.7px}
+#tabs,#records,#flows,#history,summary{padding:16px 18px}
+#tabs{display:flex;flex-wrap:wrap;gap:6px;padding-bottom:0}
+#tabs button,summary,#closeWork,select{font-size:12px;cursor:pointer}
+#tabs button[aria-pressed=true],option{background:var(--fg);color:var(--bg)}
+#work{border-top:1px solid var(--line);animation:open .4s ease}
+@keyframes open{from{opacity:0;transform:translateY(-8px)}}
+#records,#flows,#history{line-height:1.75;color:var(--muted);overflow-wrap:anywhere}
+#records article,#history article{padding:12px 0;border-bottom:1px solid var(--line);color:var(--fg)}
+summary{border-top:1px solid var(--line)}
+#flows svg{width:100%;max-height:300px}
+#flows g{cursor:pointer;fill:var(--muted)}
+#flows g:hover,#flows g:focus,#flows g.chosen{fill:var(--fg)}
+#flows g:hover path,#flows g:focus path,#flows g.chosen path{stroke-opacity:.9}
+#flows a,#history a,#records a{text-decoration:underline}
+@media(max-width:850px){#keys{grid-template-columns:1fr 1fr}#keys button{padding:10px;gap:6px}#keys small{font-size:9px}.tools{inset-inline:9px}.tools .mode button{padding:6px}.nav a{padding:6px 2px}.token{font-size:10px}#space{height:455px}#who{font-size:17px}#flows{overflow:auto}#flows svg{min-width:500px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}#work{animation:none}}
+@media(max-width:500px){.status{display:flex;font-size:8px;padding:4px 6px}.brand{gap:4px}.brand small{font-size:8px}.bar{gap:5px}.mode button{padding:6px}.bottom span{max-width:45%;line-height:1.55}.tools.bottom{bottom:8px}#keys svg{flex-shrink:0}#keys button{font-size:11px;padding:10px 5px}#keys small{letter-spacing:-.3px}.tools .k{font-size:9px}}

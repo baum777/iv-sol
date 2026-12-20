@@ -28,7 +28,26 @@ module.exports = async function observatory(req, res) {
         mode.agents.map(a=>a.id).join() !== 'M01,M02,M03,M04' ||
         ![mode.history,mode.tokens,mode.positions,mode.trades].every(Array.isArray) ||
         'rewards' in mode || mode.trades.some(t=>!t.evidenceId || 'signature' in t || 'finality' in t)) throw Error()
-    return res.status(200).end(req.method === 'HEAD' ? undefined : JSON.stringify(doc))
+    // Forward only the public contract. Reject nested objects in scalar fields.
+    const pick = (obj, keys) => Object.fromEntries(keys.split(' ')
+      .filter(k => obj && (obj[k] === null || ['string','number','boolean'].includes(typeof obj[k])))
+      .map(k => [k, obj[k]]))
+    const result = pick(doc, 'schema qualification revision provenance asOf')
+    if (doc.token) result.token = pick(doc.token, 'mint verified')
+    const paper = pick(mode, 'executionMode qualification')
+    result.modes = {PAPER: paper}
+    const fields = {
+      agents: 'id realizedPnlUsd unrealizedPnlUsd trades winRatePct maxDrawdownPct',
+      tokens: 'agentId mint symbol trades lastTradeAt avgEntryUsd realizedPnlUsd unrealizedPnlUsd',
+      positions: 'agentId mint symbol side exposureUsd unrealizedPnlUsd',
+      trades: 'agentId mint symbol at side valueUsd evidenceId',
+      history: 'agentId at realizedPnlUsd netPnlUsd drawdownPct equityUsd inferenceCostUsd'
+    }
+    for (const [key, names] of Object.entries(fields)) paper[key] = mode[key].map(row => pick(row, names))
+    if (Array.isArray(mode.publicRecords)) paper.publicRecords = mode.publicRecords
+      .filter(r => r?.publication === 'APPROVED')
+      .map(r => pick(r, 'agentId category publication at title summary mint selection origin changes evaluation'))
+    return res.status(200).end(req.method === 'HEAD' ? undefined : JSON.stringify(result))
   } catch {
     return res.status(503).end(req.method === 'HEAD' ? undefined :
       JSON.stringify({schema:'iv-sol-observatory/v1',qualification:'UNAVAILABLE',modes:{}}))
