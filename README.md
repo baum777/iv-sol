@@ -13,3 +13,6 @@ Deploy repository root on Vercel (Other framework). Agent/PnL data remains unava
 
 ## Offline browser checks
 Run `python3 -B tests/observatory_browser.py` with Playwright and Chrome installed. Requests are intercepted in memory. Synthetic fixtures never reach the public projection.
+
+## PAPER public readback
+Set IV_SOL_PUBLIC_PROJECTION_URL on Vercel to the approved, already public UNITERA HTTPS object ending in /observatory.json. Credentials, query strings and redirects are refused. The same-origin endpoint returns 503 UNAVAILABLE until fresh PAPER evidence is available. It never writes to the source. Run node tests/projection.cjs and the browser checks before promotion.
