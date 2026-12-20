@@ -1,1 +1,4 @@
-# iv-sol
+# IV / SOL — SOL-UI-001
+Solana-native read-only Observatory. Static HTML, no dependencies or build step. Deploy repository root on Vercel (Other framework). Public market scanner uses DEX Screener documented Solana search and pair endpoints; chart collects session observations only, not historical OHLC. The IV mint defaults to unset. Only configure it after verification. Agent, treasury, and reward values are explicitly unavailable until a qualified public projection is connected; no REAL or PAPER execution is enabled. Wallet connections request public addresses only, no transactions or signatures.
+ 
+Design: dark terminal, acid green, four canonical M01–M04 identities, seven components (token overview, desk metrics, chart, markets, agents, activity, rewards). Four navigation views; mobile responsive. Constitution v3.1 target allocation is informational, not actual funding or APY. Future public projection integration must expose revision, time, provenance, execution mode, and qualification state. Do not copy private keys, internal prompts, or secrets into this public repo.
