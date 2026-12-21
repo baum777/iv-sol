@@ -9,7 +9,7 @@ with sync_playwright() as pw:
  p=b.new_page()
  def route(r):
   path=r.request.url.split('/')[-1]
-  if path in ('index.html','observatory-config.json'): r.fulfill(path=root / path)
+  if path in ('index.html','observatory-config.json','room.css','room.js','favicon.svg'): r.fulfill(path=root / path)
   elif path=='observatory.json' and projection: r.fulfill(json=projection)
   else: r.fulfill(status=404,body='')
  p.route('**/*',route)
