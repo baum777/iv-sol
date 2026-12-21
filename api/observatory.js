@@ -3,13 +3,21 @@ module.exports = async function observatory(req, res) {
   res.setHeader('Cache-Control', 'no-store')
   res.setHeader('Content-Type', 'application/json')
   if (!['GET', 'HEAD'].includes(req.method)) return res.status(405).end()
+  let stage = 'configuration'
   try {
     const url = new URL(process.env.IV_SOL_PUBLIC_PROJECTION_URL)
-    if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash ||
-        url.hostname === 'iv-sol.vercel.app' || url.host === req.headers.host ||
+    if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) throw Error()
+    stage = 'self-reference'
+    if (
+        ['iv-sol.vercel.app','iv.uniterasystems.com','iv-sol-forgedfromwood.vercel.app',process.env.VERCEL_URL].includes(url.hostname) || url.host === req.headers.host) throw Error()
+    stage = 'path'
+    if (
         !url.pathname.endsWith('/observatory.json')) throw Error()
+    stage = 'connection'
     const upstream = await fetch(url, {redirect:'error', cache:'no-store', signal:AbortSignal.timeout(6000)})
+    stage = 'upstream-' + upstream.status
     if (upstream.status !== 200) throw Error()
+    stage = 'payload'
     const chunks = []
     let size = 0
     for await (const chunk of upstream.body) {
@@ -19,13 +27,19 @@ module.exports = async function observatory(req, res) {
     }
     const doc = JSON.parse(Buffer.concat(chunks).toString())
     const age = Date.now() - Date.parse(doc.asOf)
+    stage = 'timestamp'
+    if (!(age >= 0 && age <= 300000)) throw Error()
+    stage = 'schema'
+    if (doc.schema !== 'iv-sol-observatory/v1' || doc.qualification !== 'QUALIFIED') throw Error()
+    stage = 'mode'
     const mode = doc.modes.PAPER
-    if (doc.schema !== 'iv-sol-observatory/v1' || doc.qualification !== 'QUALIFIED' ||
-        !(age >= 0 && age <= 300000) || Object.keys(doc.modes).join() !== 'PAPER' ||
-        mode.executionMode !== 'PAPER' || mode.qualification !== 'QUALIFIED' ||
-        !/^[a-f0-9]{64}$/.test(doc.revision) ||
-        !/^Native PAPER \/ finalized SOL-USD evidence .*?[a-f0-9]{64}$/.test(doc.provenance) ||
-        mode.agents.map(a=>a.id).join() !== 'M01,M02,M03,M04' ||
+    if (Object.keys(doc.modes).join() !== 'PAPER' ||
+        mode.executionMode !== 'PAPER' || mode.qualification !== 'QUALIFIED') throw Error()
+    stage = 'provenance'
+    if (!/^[a-f0-9]{64}$/.test(doc.revision) ||
+        !/^Native PAPER \/ finalized SOL-USD evidence .*?[a-f0-9]{64}$/.test(doc.provenance)) throw Error()
+    stage = 'records'
+    if (mode.agents.map(a=>a.id).join() !== 'M01,M02,M03,M04' ||
         ![mode.history,mode.tokens,mode.positions,mode.trades].every(Array.isArray) ||
         'rewards' in mode || mode.trades.some(t=>!t.evidenceId || 'signature' in t || 'finality' in t)) throw Error()
     // Forward only the public contract. Reject nested objects in scalar fields.
@@ -49,6 +63,8 @@ module.exports = async function observatory(req, res) {
       .map(r => pick(r, 'agentId category publication at title summary mint selection origin changes evaluation'))
     return res.status(200).end(req.method === 'HEAD' ? undefined : JSON.stringify(result))
   } catch {
+    // Fixed labels only, never expose the upstream URL, exception or response.
+    res.setHeader('X-Projection-Stage', stage)
     return res.status(503).end(req.method === 'HEAD' ? undefined :
       JSON.stringify({schema:'iv-sol-observatory/v1',qualification:'UNAVAILABLE',modes:{}}))
   }
