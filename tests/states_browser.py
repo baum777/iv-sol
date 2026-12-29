@@ -152,7 +152,79 @@ def test_banner_slot_height():
         h.close()
 
 
+def test_architecture():
+    with sync_playwright() as pw:
+        h = Harness(pw)
+        h.page.wait_for_load_state('networkidle')
+        p = h.page
+
+        nav = p.evaluate("() => [...document.querySelectorAll('.nav a')].map(a => [a.getAttribute('href'), a.textContent])")
+        assert nav == [['#system', 'System'], ['#benefit', 'Benefit'], ['#performance', 'Performance'],
+                       ['#proof', 'Proof'], ['#token', 'Token']], nav
+        assert p.evaluate("() => ['system','benefit','performance','proof','token'].every(id => document.getElementById(id))")
+
+        assert p.locator('.sec-head').count() == 5
+        assert p.locator('#system .cards .card').count() == 3
+        assert p.locator('#benefit .cards .card').count() == 4
+        assert p.locator('#token .cards .card').count() == 3
+        assert p.locator('#token #copy-mint').count() == 1
+        assert p.locator('#token #mint-label').count() == 1
+        assert p.locator('header #copy-mint').count() == 0
+        assert p.locator('#performance #asof').count() == 1
+        assert p.locator('#proof #inside .ws div').count() == 4
+        assert p.locator('#token .notdo div').count() == 4
+
+        text = p.locator('body').inner_text()
+        for sentence in [
+            'Four autonomous agents trade on Solana. This page shows what they did — and whether it is proven.',
+            'FIRE, WATER, AIR and EARTH trade independently. D03 reviews — it never trades.',
+            'PAPER: every execution carries an evidence ID. REAL: every execution carries a finalized Solana signature.',
+            '$IV links the four agents to the desk. Where value goes is defined in section 02.',
+            'How does trading turn into value — and where does it go?',
+            'Only finalized REAL transfers count as value. The split below is the constitution\'s target, not a payout.',
+            '[To be confirmed: what $IV holders receive, who qualifies, and when.]',
+            'What the desk has achieved',
+            'Every row has a source',
+            'PAPER rows link to an evidence ID. REAL rows link to a finalized Solana transaction. Nothing is interpolated.',
+            'This page is read-only. It never connects a wallet and never signs anything.',
+            'Why an agent entered or left a position.',
+            'What each agent currently expects to happen.',
+            'Selection, origin, modifications, evaluation.',
+            'Findings, competing hypotheses, evaluation, proposals. No veto, no trading authority.',
+            'This page never asks for a wallet or a signature.',
+            'No trade, transfer or signing operation is offered here.',
+            'Allocation is shown as a target, never as a return or APY.',
+            'Missing or stale reports are shown as missing, never as zero.',
+            '[To be confirmed: how holders participate and what they receive.]',
+        ]:
+            assert sentence in text, sentence
+        assert text.count('APY') == 1, text.count('APY')
+        assert 'guaranteed' not in text
+
+        assert p.locator('#chip-system').inner_text().strip() == 'Offline'
+        assert p.locator('#chip-performance').inner_text().strip() == 'Offline'
+        assert p.locator('#chip-proof').inner_text().strip() == 'Offline'
+        assert p.locator('#chip-token').inner_text().strip() == 'Unverified'
+        assert p.locator('#chip-value').inner_text().strip() == 'Offline'
+
+        h.state['body'] = projection()
+        h.refresh()
+        assert p.locator('#chip-system').inner_text().strip() == 'Verified'
+        assert p.locator('#chip-performance').inner_text().strip() == 'Verified'
+        assert p.locator('#chip-proof').inner_text().strip() == 'Verified'
+        assert p.locator('#chip-token').inner_text().strip() == 'Unverified'
+        assert p.locator('#chip-value').inner_text().strip() == 'Verified'
+        assert 'no transfers reported' in p.locator('#value-src').inner_text()
+
+        h.state['body'] = projection(token=dict(verified=True, mint=USDC))
+        h.refresh()
+        assert p.locator('#chip-token').inner_text().strip() == 'Verified'
+        assert p.locator('#mint-state').inner_text().strip().startswith('Mint · ')
+        h.close()
+
+
 if __name__ == '__main__':
     test_causes()
     test_banner_slot_height()
-    print('states: causes and banner slot passed')
+    test_architecture()
+    print('states: causes, banner slot and architecture passed')
