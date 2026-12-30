@@ -445,6 +445,28 @@ def test_copy_timer():
         h.close()
 
 
+def test_chip_coverage():
+    with sync_playwright() as pw:
+        h = Harness(pw)
+        h.page.wait_for_load_state('networkidle')
+        p = h.page
+
+        for selector in ['#system .cards .card', '#benefit .cards .card',
+                         '#token .cards .card', '#token .notdo div']:
+            counts = p.evaluate("sel => [...document.querySelectorAll(sel)].map(el => el.querySelectorAll('.chip').length)", selector)
+            assert counts and all(c == 1 for c in counts), (selector, counts)
+
+        assert p.locator('#chip-mint').inner_text().strip().upper() == 'UNVERIFIED'
+        assert p.locator('#token .notdo .chip').count() == 4
+        assert p.evaluate("() => [...document.querySelectorAll('#token .notdo .chip')].every(c => c.classList.contains('verified'))")
+        assert p.evaluate("() => [...document.querySelectorAll('#token .notdo .src')].every(s => s.textContent.trim() === 'This page · read-only build')")
+
+        h.state['body'] = projection(token=dict(verified=True, mint=USDC))
+        h.refresh()
+        assert p.locator('#chip-mint').inner_text().strip().upper() == 'VERIFIED'
+        h.close()
+
+
 if __name__ == '__main__':
     test_causes()
     test_banner_slot_height()
@@ -456,4 +478,5 @@ if __name__ == '__main__':
     test_transitions()
     test_reduced_motion()
     test_copy_timer()
+    test_chip_coverage()
     print('states: all state, content and motion checks passed')
