@@ -29,6 +29,7 @@ with sync_playwright() as pw:
     vitals = page.evaluate(VITALS)
     print('LCP', round(vitals['lcp']), 'ms · CLS', round(vitals['cls'], 4))
     assert vitals['lcp'] <= 1500, vitals
+    assert vitals['lcp'] > 0, vitals
     assert vitals['cls'] <= 0.05, vitals
 
     rows = page.evaluate("() => [...document.querySelectorAll('tr')].map(tr => tr.tabIndex)")
@@ -36,6 +37,18 @@ with sync_playwright() as pw:
     assert page.evaluate("() => document.getElementById('world').tabIndex") == -1
     stops = page.evaluate("() => document.querySelectorAll('a[href], button, select, summary').length")
     print('focusable elements:', stops)
+
+    # 390 px: der Banner erscheint beim initialen Übergang CONNECTING -> RUNTIME OFFLINE
+    narrow = browser.new_page(viewport={'width': 390, 'height': 900})
+    narrow.route('**/*', route)
+    narrow.goto('https://localhost/index.html')
+    narrow.wait_for_load_state('networkidle')
+    narrow.wait_for_function("() => document.getElementById('status').textContent !== 'CONNECTING'", timeout=15000)
+    assert narrow.locator('#banner').is_visible()
+    small = narrow.evaluate(VITALS)
+    print('390 px · LCP', round(small['lcp']), 'ms · CLS', round(small['cls'], 4))
+    assert small['cls'] <= 0.05, small
+    narrow.close()
 
     browser.close()
     print('vitals and tab order passed')

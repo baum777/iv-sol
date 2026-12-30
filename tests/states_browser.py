@@ -69,6 +69,7 @@ class Harness:
         for route in self.held:
             self.fulfill_projection(route)
         self.held = []
+        self.state['hold'] = False
 
     def refresh(self):
         self.page.evaluate('refresh()')
@@ -253,6 +254,10 @@ def test_empty_explanations():
         assert 'no matching executed-token records.' in p.locator('#token-rows .why').inner_text()
         assert p.locator('#trade-rows .empty strong').inner_text() == 'No trades reported'
         assert 'no trades reported in this mode.' in p.locator('#trade-rows .why').inner_text()
+
+        h.state['body'] = projection(modes={'PAPER': mode('PAPER'), 'REAL': mode('REAL', rewards=dict(treasuryUsd=1))})
+        h.refresh()
+        assert p.locator('#treasury-chip').inner_text().strip().upper() == 'VERIFIED'
         h.close()
 
 
@@ -268,6 +273,11 @@ def test_metrics_source_line():
         h.refresh()
         assert p.locator('#metrics-src').inner_text() == 'Source · qualified projection · revision local-test'
         assert p.locator('#asof').inner_text().startswith('PAPER · reported ')
+
+        h.state['body'] = projection(modes={'PAPER': mode('PAPER')})
+        h.refresh()
+        p.locator('[data-mode="REAL"]').first.click()
+        assert 'this mode has no qualified report yet.' in p.locator('#metrics-src').inner_text()
         h.close()
 
 
@@ -438,6 +448,23 @@ def test_copy_timer():
         p.wait_for_timeout(2300)
         assert p.locator('#copy-mint').inner_text() == 'Copy CA'
 
+        # zweiter Klick während der Wartezeit startet die Frist neu
+        p.locator('#copy-mint').click()
+        p.wait_for_function("() => document.getElementById('copy-mint').textContent === 'Copied'", timeout=5000)
+        p.wait_for_timeout(1200)
+        p.locator('#copy-mint').click()
+        assert p.locator('#copy-mint').inner_text() == 'Copied'
+        p.wait_for_timeout(1200)
+        assert p.locator('#copy-mint').inner_text() == 'Copied'
+        p.wait_for_function("() => document.getElementById('copy-mint').textContent === 'Copy CA'", timeout=5000)
+
+        # Mint-Wechsel während der Wartezeit setzt den Button sofort zurück
+        p.locator('#copy-mint').click()
+        p.wait_for_function("() => document.getElementById('copy-mint').textContent === 'Copied'", timeout=5000)
+        h.state['body'] = projection(token=dict(verified=True, mint='So11111111111111111111111111111111111111112'))
+        h.refresh()
+        assert p.locator('#copy-mint').inner_text() == 'Copy CA'
+
         h.state['body'] = projection()
         h.refresh()
         assert p.locator('#copy-mint').is_disabled()
@@ -458,6 +485,7 @@ def test_chip_coverage():
 
         assert p.evaluate("() => document.querySelector('#token .cards .card .src').textContent.trim() === 'Source · backend mint verification'")
         assert p.locator('#chip-mint').inner_text().strip().upper() == 'UNVERIFIED'
+        assert p.evaluate("() => getComputedStyle(document.querySelector('#chip-mint')).textTransform") == 'uppercase'
         assert p.locator('#token .notdo .chip').count() == 4
         assert p.evaluate("() => [...document.querySelectorAll('#token .notdo .chip')].every(c => c.classList.contains('verified'))")
         assert p.evaluate("() => [...document.querySelectorAll('#token .notdo .src')].every(s => s.textContent.trim() === 'This page · read-only build')")
