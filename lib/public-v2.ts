@@ -59,6 +59,21 @@ const PROVENANCE = /^Native PAPER \/ finalized SOL-USD evidence [a-f0-9]{64}$/
 // A timezone is required: a naive timestamp is ambiguous, and the endpoint would read it in the
 // reader's local zone. V8 parses any number of fractional digits and truncates to milliseconds.
 const ISO_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?(Z|[+-]\d{2}:\d{2})$/
+// The page's own accept-and-render rules. The page drops a whole mode when a token row does not
+// survive its filter, so a document the endpoint would serve can still leave the Observatory dark.
+const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/
+const META_ID = 'D03'
+const AGENT_CATEGORIES = ['Traded', 'Watching', 'Rejected', 'Journal', 'Hypotheses', 'Notes', 'Strategies', 'Tools']
+const META_CATEGORIES = ['Findings', 'Competing hypotheses', 'Evaluation', 'Proposals']
+const MINT_CATEGORIES = ['Traded', 'Watching', 'Rejected']
+const PUBLIC_RECORD_REQUIRED = ['agentId', 'category', 'publication', 'at', 'title', 'summary']
+const PUBLIC_RECORD_TEXT = ['title', 'summary', 'selection', 'origin', 'changes', 'evaluation']
+const MAX_TEXT = 2000
+// A field name that names private reasoning or key material is refused by name as well as by the
+// field set, so widening PUBLIC_RECORD_FIELDS later cannot admit one silently. This bounds the
+// shape of a record; it cannot judge prose, which is why a record's text is authored as public
+// text by the producer that owns it.
+const FORBIDDEN_KEY = /reason|prompt|thought|chain|secret|key|token|signature|seed|mnemonic|private|credential/i
 
 type Path = (string | number)[]
 type Issue = {path: Path, code: string, message: string}
@@ -120,6 +135,97 @@ function checkRow(c: Collector, path: Path, fields: string[], row: unknown, igno
     } else if (value !== null && typeof value !== 'string') {
       c.add(at, 'invalid_type', `${name} must be a string or null`)
     }
+  }
+}
+
+/** One approved public record: the only free-form text this surface publishes. */
+function checkPublicRecord(c: Collector, path: Path, row: unknown) {
+  if (!isObject(row)) {
+    c.add(path, 'invalid_type', 'a public record must be an object')
+    return
+  }
+  for (const key of Object.keys(row)) {
+    if (PUBLIC_RECORD_FIELDS.includes(key)) continue
+    if (FORBIDDEN_KEY.test(key)) {
+      c.add([...path, key], 'custom', `${key} names private reasoning or key material and is never published`)
+    } else {
+      c.unrecognized(path, [key])
+    }
+  }
+  for (const key of PUBLIC_RECORD_REQUIRED) {
+    if (!(key in row)) c.add([...path, key], 'custom', `${key} is required on a public record`)
+  }
+  const agent = row.agentId
+  if (agent !== META_ID && !AGENT_IDS.includes(agent as string)) {
+    c.add([...path, 'agentId'], 'invalid_enum_value', 'agentId must be an agent or the meta peer')
+  }
+  const categories = agent === META_ID ? META_CATEGORIES : AGENT_CATEGORIES
+  if (!categories.includes(row.category as string)) {
+    c.add([...path, 'category'], 'invalid_enum_value', 'category must be one of that author\'s categories')
+  }
+  if (row.publication !== 'APPROVED') {
+    c.add([...path, 'publication'], 'invalid_literal', 'only APPROVED public records may be published')
+  }
+  if (!isTimestamp(row.at)) {
+    c.add([...path, 'at'], 'invalid_date', 'at must be an ISO-8601 timestamp carrying a timezone')
+  }
+  for (const key of PUBLIC_RECORD_TEXT) {
+    const value = row[key]
+    if (value === undefined || value === null) continue
+    if (typeof value !== 'string') {
+      c.add([...path, key], 'invalid_type', `${key} must be a string or absent`)
+      continue
+    }
+    if ((key === 'title' || key === 'summary') && !value.trim()) {
+      c.add([...path, key], 'custom', `${key} must not be empty`)
+    }
+    if (value.length > MAX_TEXT) {
+      c.add([...path, key], 'too_big', `${key} exceeds the public text bound`)
+    }
+  }
+  const mint = row.mint
+  if (mint !== undefined && mint !== null && !(typeof mint === 'string' && BASE58.test(mint))) {
+    c.add([...path, 'mint'], 'invalid_string', 'mint must be base58')
+  }
+  if (MINT_CATEGORIES.includes(row.category as string) && (mint === undefined || mint === null)) {
+    c.add([...path, 'mint'], 'custom', `a ${String(row.category)} record must name its mint`)
+  }
+}
+
+/** The page drops a whole mode when a token row does not survive its filter. */
+function checkPageCollections(c: Collector, mode: Record<string, unknown>, base: Path) {
+  const traded = new Set<string>()
+  const tokens = Array.isArray(mode.tokens) ? mode.tokens : []
+  tokens.forEach((row, index) => {
+    if (!isObject(row)) return
+    const at: Path = [...base, 'tokens', index]
+    if (!(typeof row.mint === 'string' && BASE58.test(row.mint))) {
+      c.add([...at, 'mint'], 'invalid_string', 'a token row must name a base58 mint')
+      return
+    }
+    if (typeof row.trades !== 'number' || !Number.isInteger(row.trades) || row.trades <= 0) {
+      c.add([...at, 'trades'], 'too_small', 'a token row must report at least one trade')
+    }
+    if (!isTimestamp(row.lastTradeAt)) {
+      c.add([...at, 'lastTradeAt'], 'invalid_date', 'a token row must carry lastTradeAt')
+    }
+    const key = `${String(row.agentId)}:${row.mint}`
+    if (traded.has(key)) c.add(at, 'custom', 'a token row must be unique per agent and mint')
+    traded.add(key)
+  })
+  for (const name of ['positions', 'trades']) {
+    const rows = Array.isArray(mode[name]) ? mode[name] : []
+    rows.forEach((row, index) => {
+      if (!isObject(row)) return
+      const at: Path = [...base, name, index]
+      if (!(typeof row.mint === 'string' && BASE58.test(row.mint))) {
+        c.add([...at, 'mint'], 'invalid_string', `a ${name} row must name a base58 mint`)
+        return
+      }
+      if (!traded.has(`${String(row.agentId)}:${row.mint}`)) {
+        c.add(at, 'custom', `a ${name} row must reference a traded token`)
+      }
+    })
   }
 }
 
@@ -187,20 +293,14 @@ function checkMode(c: Collector, mode: unknown) {
       }
     })
   }
+  checkPageCollections(c, mode, base)
   const records = mode.publicRecords
   if (records === undefined || records === null) return
   if (!Array.isArray(records)) {
     c.add([...base, 'publicRecords'], 'invalid_type', 'publicRecords must be an array')
     return
   }
-  records.forEach((row, index) => {
-    const at: Path = [...base, 'publicRecords', index]
-    checkRow(c, at, PUBLIC_RECORD_FIELDS, row)
-    if (isObject(row) && row.publication !== 'APPROVED') {
-      c.add([...at, 'publication'], 'invalid_literal',
-        'only APPROVED public records may be published; the endpoint would drop this one silently')
-    }
-  })
+  records.forEach((row, index) => checkPublicRecord(c, [...base, 'publicRecords', index], row))
 }
 
 function validate(document: unknown): Issue[] {
@@ -235,8 +335,8 @@ function validate(document: unknown): Issue[] {
       if (token.verified !== true) {
         c.add(['token', 'verified'], 'invalid_literal', 'a published token must be verified')
       }
-      if (typeof token.mint !== 'string' || !token.mint) {
-        c.add(['token', 'mint'], 'invalid_type', 'token.mint must be a non-empty string')
+      if (typeof token.mint !== 'string' || !BASE58.test(token.mint)) {
+        c.add(['token', 'mint'], 'invalid_string', 'token.mint must be a base58 mint')
       }
     }
   }

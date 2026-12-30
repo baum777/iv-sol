@@ -35,6 +35,8 @@ const {publicProjection} = loaded
 const observatory = require('../api/observatory')
 
 const HEX = 'a'.repeat(64)
+const MINT = 'A'.repeat(44)
+const OTHER_MINT = 'B'.repeat(44)
 const NOW = () => new Date().toISOString()
 
 function base() {
@@ -52,11 +54,11 @@ function base() {
         agents: ['M01', 'M02', 'M03', 'M04'].map((id, index) => ({
           id, realizedPnlUsd: index, unrealizedPnlUsd: null, trades: 1, winRatePct: 100, maxDrawdownPct: 0,
         })),
-        tokens: [{agentId: 'M01', mint: 'Mint111', symbol: 'IV', trades: 1, lastTradeAt: at,
+        tokens: [{agentId: 'M01', mint: MINT, symbol: 'IV', trades: 1, lastTradeAt: at,
           avgEntryUsd: 1.5, realizedPnlUsd: 0.5, unrealizedPnlUsd: null}],
-        positions: [{agentId: 'M01', mint: 'Mint111', symbol: 'IV', side: 'SPOT',
+        positions: [{agentId: 'M01', mint: MINT, symbol: 'IV', side: 'SPOT',
           exposureUsd: 10, unrealizedPnlUsd: null}],
-        trades: [{agentId: 'M01', mint: 'Mint111', symbol: 'IV', at, side: 'BUY',
+        trades: [{agentId: 'M01', mint: MINT, symbol: 'IV', at, side: 'BUY',
           valueUsd: 10, evidenceId: 'paper-1'}],
         history: [{agentId: 'M01', at, realizedPnlUsd: 0.5}],
       },
@@ -130,18 +132,70 @@ const CASES = [
     d.modes.PAPER.publicRecords = [{agentId: 'M01', category: 'Journal', publication: 'APPROVED',
       at: NOW(), title: 't', summary: 's', internal: 'x'}]
   }), ...stricter},
-  {name: 'a token that is not verified', doc: mutate(d => { d.token = {mint: 'Mint111', verified: false} }), ...stricter},
-  {name: 'a token with no mint', doc: mutate(d => { d.token = {mint: '', verified: true} }), ...stricter},
+  // The page's own accept-and-render rules: the endpoint serves all of these, and the page would
+  // drop the whole mode or silently drop the row, so the contract refuses them before publication.
+  {name: 'a token row that is not base58', doc: mutate(d => { d.modes.PAPER.tokens[0].mint = 'Mint111' }), ...stricter},
+  {name: 'a token row reporting no trades', doc: mutate(d => { d.modes.PAPER.tokens[0].trades = 0 }), ...stricter},
+  {name: 'a token row with no lastTradeAt', doc: mutate(d => { delete d.modes.PAPER.tokens[0].lastTradeAt }), ...stricter},
+  {name: 'a duplicate token row', doc: mutate(d => {
+    d.modes.PAPER.tokens.push(JSON.parse(JSON.stringify(d.modes.PAPER.tokens[0])))
+  }), ...stricter},
+  {name: 'a position for an untraded token', doc: mutate(d => { d.modes.PAPER.positions[0].mint = OTHER_MINT }), ...stricter},
+  {name: 'a trade for an untraded token', doc: mutate(d => { d.modes.PAPER.trades[0].mint = OTHER_MINT }), ...stricter},
+
+  // Public records: approved facts of their own author, bounded text, and no private reasoning.
+  {name: 'a public record that is not approved', doc: mutate(d => {
+    d.modes.PAPER.publicRecords = [{agentId: 'M01', category: 'Journal', publication: 'DRAFT',
+      at: NOW(), title: 't', summary: 's'}]
+  }), ...stricter},
+  {name: 'an agent record in a meta category', doc: mutate(d => {
+    d.modes.PAPER.publicRecords = [{agentId: 'M01', category: 'Findings', publication: 'APPROVED',
+      at: NOW(), title: 't', summary: 's'}]
+  }), ...stricter},
+  {name: 'a D03 record in an agent category', doc: mutate(d => {
+    d.modes.PAPER.publicRecords = [{agentId: 'D03', category: 'Journal', publication: 'APPROVED',
+      at: NOW(), title: 't', summary: 's'}]
+  }), ...stricter},
+  {name: 'a public record with no summary text', doc: mutate(d => {
+    d.modes.PAPER.publicRecords = [{agentId: 'D03', category: 'Findings', publication: 'APPROVED',
+      at: NOW(), title: 't', summary: '   '}]
+  }), ...stricter},
+  {name: 'a public record with no title', doc: mutate(d => {
+    d.modes.PAPER.publicRecords = [{agentId: 'D03', category: 'Findings', publication: 'APPROVED',
+      at: NOW(), summary: 's'}]
+  }), ...stricter},
+  {name: 'a public record naming private reasoning', doc: mutate(d => {
+    d.modes.PAPER.publicRecords = [{agentId: 'D03', category: 'Findings', publication: 'APPROVED',
+      at: NOW(), title: 't', summary: 's', reasoning: 'the model thought this'}]
+  }), ...stricter},
+  {name: 'a Traded record with no mint', doc: mutate(d => {
+    d.modes.PAPER.publicRecords = [{agentId: 'M01', category: 'Traded', publication: 'APPROVED',
+      at: NOW(), title: 't', summary: 's'}]
+  }), ...stricter},
+  {name: 'a public record with a mint that is not base58', doc: mutate(d => {
+    d.modes.PAPER.publicRecords = [{agentId: 'M01', category: 'Traded', publication: 'APPROVED',
+      at: NOW(), title: 't', summary: 's', mint: 'Mint111'}]
+  }), ...stricter},
+  {name: 'a public record with over-long text', doc: mutate(d => {
+    d.modes.PAPER.publicRecords = [{agentId: 'D03', category: 'Findings', publication: 'APPROVED',
+      at: NOW(), title: 't', summary: 'x'.repeat(2001)}]
+  }), ...stricter},
+  {name: 'a token that is not verified', doc: mutate(d => { d.token = {mint: MINT, verified: false} }), ...stricter},
+  {name: 'a token that is not base58', doc: mutate(d => { d.token = {mint: 'Mint111', verified: true} }), ...stricter},
   {name: 'provenance with extra words', doc: mutate(d => {
     d.provenance = 'Native PAPER / finalized SOL-USD evidence round 7 ' + HEX
   }), ...stricter},
 
-  // An approved public record and a verified token are part of the contract and are served.
-  {name: 'approved public records', doc: mutate(d => {
+  // An approved public record of either author, and a verified token, are part of the contract.
+  {name: 'an approved D03 record', doc: mutate(d => {
     d.modes.PAPER.publicRecords = [{agentId: 'D03', category: 'Findings', publication: 'APPROVED',
       at: NOW(), title: 't', summary: 's'}]
   }), ...accepted},
-  {name: 'a verified token', doc: mutate(d => { d.token = {mint: 'Mint111', verified: true} }), ...accepted},
+  {name: 'an approved agent record', doc: mutate(d => {
+    d.modes.PAPER.publicRecords = [{agentId: 'M01', category: 'Traded', publication: 'APPROVED',
+      at: NOW(), title: 't', summary: 's', mint: MINT}]
+  }), ...accepted},
+  {name: 'a verified token', doc: mutate(d => { d.token = {mint: MINT, verified: true} }), ...accepted},
 
   // Endpoint-only rules: both are properties of the moment or the transport, not of the document.
   {name: 'a stale projection (endpoint owns the 300 s window)', doc: mutate(d => {
