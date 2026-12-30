@@ -192,8 +192,8 @@ function workspace(){
   box.append(el)
  }
  if(box.children.length===1){
-  const note=make('p','empty-note')
-  note.append(make('strong','',category==='Traded'&&d?'No trades reported for '+a.name:'No public entries available for '+id+' / '+category),make('span','',category==='Traded'?'Approved decision summaries for every token this agent traded.':'Approved public entries of this category, published by the agent.'),make('span','why','Why it is empty · '+(d?'no approved entry of this category is published.':'no qualified report is connected.')),make('span','when','When it fills · as soon as the agent publishes an approved entry.'))
+  const note=make('p','empty-note'),traded=category==='Traded'&&d
+  note.append(make('strong','',traded?'No trades reported for '+a.name:'No public entries available for '+id+' / '+category),make('span','',traded?'Tokens this agent traded in the selected mode.':'Approved public entries of this category, published by the agent.'),make('span','why','Why it is empty · '+(d?(traded?'no traded token is reported for this agent in this mode.':'no approved entry of this category is published.'):stateWhy())),make('span','when','When it fills · '+(traded?'as soon as a traded token for this agent is reported (checked every 30 s).':'as soon as the agent publishes an approved entry.')))
   box.append(note)
  }
 }
