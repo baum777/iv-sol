@@ -7,7 +7,13 @@ let flowMix=0,labelMix=0,particles=0
 const hex2rgb=h=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)]
 const mixColor=(a,b,k)=>{const A=hex2rgb(a),B=hex2rgb(b);return 'rgb('+A.map((v,i)=>Math.round(v+(B[i]-v)*k)).join(',')+')'}
 function roomState(){const d=data(),active=Boolean(d);return {active,flow:active&&d.trades.length>0,mode:active?mode:''}}
-function roomText(){const rs=roomState();$('cap-state').textContent=rs.active?(rs.flow?rs.mode+' · '+(rs.mode==='REAL'?'finalized receipts':'evidence flowing'):rs.mode+' · no activity reported yet'):'Offline · no verified activity'}
+function roomText(){
+ const rs=roomState()
+ $('cap-state').textContent=rs.active?(rs.flow?rs.mode+' · '+(rs.mode==='REAL'?'finalized receipts':'evidence flowing'):rs.mode+' · no activity reported yet'):'Offline · no verified activity'
+ const label=rs.active?(rs.flow?'Four agents, '+rs.mode+' mode, evidence available.':'Four agents, '+rs.mode+' mode, no activity reported yet.'):'Four agents and one meta peer, offline, no verified activity.'
+ canvas.setAttribute('aria-label',label)
+ const live=$('world-live');if(live&&live.textContent!==label)live.textContent=label
+}
 let arrived=false,arrivalStart=performance.now()
 const TL={hub:[0,240],ring:j=>[60+60*j,240],agent:i=>[180+120*i,240],link:[740,240]}
 const prog=(ms,delay,dur)=>arrived||reduce.matches?1:Math.max(0,Math.min(1,(ms-arrivalStart-delay)/dur))

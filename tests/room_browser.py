@@ -186,8 +186,34 @@ def test_arrival():
         h2.close()
 
 
+def test_canvas_a11y():
+    with sync_playwright() as pw:
+        h = Harness(pw)
+        p = h.page
+        offline = 'Four agents and one meta peer, offline, no verified activity.'
+
+        assert p.evaluate("() => document.getElementById('world').getAttribute('role')") == 'img'
+        assert p.evaluate("() => document.getElementById('world').tabIndex") == -1
+        assert p.evaluate("() => document.getElementById('world').getAttribute('aria-live')") is None
+        assert p.evaluate("() => document.getElementById('world-live').getAttribute('aria-live')") == 'polite'
+        assert p.evaluate("() => document.getElementById('world').parentElement.contains(document.getElementById('world-live'))")
+        assert p.evaluate("() => document.getElementById('world').getAttribute('aria-label')") == offline
+        assert p.locator('#world-live').text_content() == offline
+
+        h.state['body'] = with_trade()
+        h.refresh()
+        assert p.evaluate("() => document.getElementById('world').getAttribute('aria-label')") == 'Four agents, PAPER mode, evidence available.'
+        assert p.locator('#world-live').text_content() == 'Four agents, PAPER mode, evidence available.'
+
+        h.state['body'] = projection()
+        h.refresh()
+        assert p.evaluate("() => document.getElementById('world').getAttribute('aria-label')") == 'Four agents, PAPER mode, no activity reported yet.'
+        h.close()
+
+
 if __name__ == '__main__':
     test_damping()
     test_room_states()
     test_arrival()
-    print('room: damping, state signals and arrival passed')
+    test_canvas_a11y()
+    print('room: damping, state signals, arrival and canvas accessibility passed')
