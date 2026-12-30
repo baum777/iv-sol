@@ -91,3 +91,39 @@ class Harness:
 
     def close(self):
         self.browser.close()
+
+
+def test_damping():
+    with sync_playwright() as pw:
+        h = Harness(pw)
+        p = h.page
+        src = p.evaluate("() => frame.toString()")
+        assert 'DAMP_MS' in src and 'Math.exp' in src
+        assert '.115' not in src
+
+        trajectory = p.evaluate("""() => new Promise(resolve => {
+            select(0);
+            const out = [];
+            const start = performance.now();
+            const tick = () => {
+                const t = performance.now() - start;
+                out.push([t, zoom]);
+                if (t < 1000) requestAnimationFrame(tick); else resolve(out);
+            };
+            requestAnimationFrame(tick);
+        })""")
+
+        early = [z for t, z in trajectory if t < 200]
+        late = [z for t, z in trajectory if t > 700]
+        assert early and late, trajectory
+        assert max(early) < 1.7, early
+        assert min(late) > 1.8, late
+        values = [z for _, z in trajectory]
+        assert all(b >= a - 1e-9 for a, b in zip(values, values[1:])), values
+        assert max(values) <= 1.881, values
+        h.close()
+
+
+if __name__ == '__main__':
+    test_damping()
+    print('room: damping passed')

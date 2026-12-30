@@ -50,15 +50,17 @@ new ResizeObserver(()=>{
 }).observe(canvas)
 const logo=new Image()
 logo.src='data:image/svg+xml,'+encodeURIComponent(new XMLSerializer().serializeToString(document.querySelector('.mark svg')))
+const DAMP_MS=180
 let last=0
 function frame(ms){
  requestAnimationFrame(frame)
  if(!W||ms-last<32||canvas.getBoundingClientRect().bottom<0)return
+ const dt=Math.min(ms-last,100)
  last=ms
  const t=reduce.matches?0:ms*.00028,mobile=W<730
  const X=mobile?W*.245:W*.346,Z=mobile?H*.41:H*.33
  const nodes=[[-X,-Z],[-(mobile?X*.84:X*.57),Z],[mobile?X*.84:X*.57,Z],[X,-Z],[0,0]]
- const [cx,cz]=nodes[focus]||nodes[4],ease=reduce.matches?1:.115
+ const [cx,cz]=nodes[focus]||nodes[4],ease=reduce.matches?1:1-Math.exp(-dt/DAMP_MS)
  panX+=(cx-panX)*ease;panZ+=(cz-panZ)*ease;zoom+=(target-zoom)*ease
  const R=Math.min(W/(mobile?9.8:19),H*.128)
  const co=Math.cos(yaw),si=Math.sin(yaw),s=Math.sin(pitch),c=Math.cos(pitch)
