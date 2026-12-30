@@ -331,6 +331,84 @@ def test_status_pill():
         h.close()
 
 
+def with_token():
+    token = dict(agentId='M01', mint=MINT, symbol='TEST', trades=3, avgEntryUsd=0.5,
+                 realizedPnlUsd=12.5, unrealizedPnlUsd=-1.25, lastTradeAt=now())
+    return projection(modes={'PAPER': mode('PAPER', tokens=[token]), 'REAL': mode('REAL')})
+
+
+def test_transitions():
+    with sync_playwright() as pw:
+        h = Harness(pw)
+        h.page.wait_for_load_state('networkidle')
+        p = h.page
+
+        assert p.evaluate("() => getComputedStyle(document.documentElement).getPropertyValue('--dur-2').trim()") == '120ms'
+        assert p.evaluate("() => getComputedStyle(document.documentElement).getPropertyValue('--dur-5').trim()") == '240ms'
+        assert p.evaluate("() => getComputedStyle(document.documentElement).getPropertyValue('--ease-out').trim()") == 'cubic-bezier(.16,1,.3,1)'
+
+        # T3 auf <details>
+        p.locator('#rewards summary').click()
+        assert p.evaluate("() => getComputedStyle(document.querySelector('#rewards details .body')).animationName") == 'expand'
+        p.locator('#rewards summary').click()
+
+        # T3 auf dem Workspace-Panel
+        p.locator('#keys button').first.click()
+        assert p.evaluate("() => getComputedStyle(document.getElementById('work')).animationName") == 'expand'
+        p.locator('#closeWork').click()
+
+        # T2 — kein Count-up: der Wert ist zu jedem Zeitpunkt einer der beiden Endwerte
+        h.state['body'] = projection()
+        h.refresh()
+        p.wait_for_function("() => document.getElementById('total-trades').textContent === '0'", timeout=5000)
+        assert p.locator('#total-trades').inner_text() == '0'
+        h.state['body'] = projection(modes={'PAPER': mode('PAPER', agents=[
+            dict(id='M01', trades=7), dict(id='M02', trades=0), dict(id='M03', trades=0), dict(id='M04', trades=0)]),
+            'REAL': mode('REAL')})
+        h.refresh()
+        seen = set()
+        for _ in range(8):
+            seen.add(p.locator('#total-trades').inner_text())
+        assert seen <= {'0', '7'}, seen
+        p.wait_for_timeout(400)
+        assert p.locator('#total-trades').inner_text() == '7'
+        assert not p.evaluate("() => document.getElementById('total-trades').classList.contains('swap-out')")
+
+        # T7 — Zeilen-Highlight
+        h.state['body'] = with_token()
+        h.refresh()
+        assert p.evaluate("() => getComputedStyle(document.querySelector('#token-rows tr')).backgroundColor") == 'rgba(0, 0, 0, 0)'
+        p.locator('#token-rows tr').first.hover()
+        p.wait_for_timeout(250)
+        assert p.evaluate("() => getComputedStyle(document.querySelector('#token-rows tr')).backgroundColor") != 'rgba(0, 0, 0, 0)'
+
+        # T8 — Press
+        p.locator('[data-mode="PAPER"]').first.scroll_into_view_if_needed()
+        box = p.locator('[data-mode="PAPER"]').first.bounding_box()
+        p.mouse.move(box['x'] + box['width'] / 2, box['y'] + box['height'] / 2)
+        p.mouse.down()
+        p.wait_for_function("() => getComputedStyle(document.querySelector('[data-mode=\"PAPER\"]')).opacity === '0.7'", timeout=5000)
+        assert p.evaluate("() => getComputedStyle(document.querySelector('[data-mode=\"PAPER\"]')).opacity") == '0.7'
+        p.mouse.up()
+        h.close()
+
+
+def test_reduced_motion():
+    with sync_playwright() as pw:
+        h = Harness(pw)
+        p = h.page
+        p.emulate_media(reduced_motion='reduce')
+        p.wait_for_load_state('networkidle')
+        assert p.evaluate("() => getComputedStyle(document.documentElement).getPropertyValue('--dur-2').trim()") == '0ms'
+        assert p.evaluate("() => getComputedStyle(document.documentElement).getPropertyValue('--dur-4').trim()") == '120ms'
+        h.state['body'] = projection()
+        h.refresh()
+        assert p.locator('#total-trades').inner_text() == '0'
+        assert not p.evaluate("() => document.getElementById('total-trades').classList.contains('swap-out')")
+        assert p.evaluate("() => getComputedStyle(document.getElementById('work')).animationName") == 'none'
+        h.close()
+
+
 if __name__ == '__main__':
     test_causes()
     test_banner_slot_height()
@@ -339,4 +417,6 @@ if __name__ == '__main__':
     test_metrics_source_line()
     test_connecting()
     test_status_pill()
-    print('states: causes, banner slot, architecture, empty explanations, source line, connecting and status pill passed')
+    test_transitions()
+    test_reduced_motion()
+    print('states: all state, content and motion checks passed')
