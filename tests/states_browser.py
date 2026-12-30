@@ -256,9 +256,25 @@ def test_empty_explanations():
         h.close()
 
 
+def test_metrics_source_line():
+    with sync_playwright() as pw:
+        h = Harness(pw)
+        h.page.wait_for_load_state('networkidle')
+        p = h.page
+        assert 'Why it is empty · no qualified report is connected.' in p.locator('#metrics-src').inner_text()
+        assert 'When it fills · as soon as runtime evidence arrives (checked every 30 s).' in p.locator('#metrics-src').inner_text()
+
+        h.state['body'] = projection()
+        h.refresh()
+        assert p.locator('#metrics-src').inner_text() == 'Source · qualified projection · revision local-test'
+        assert p.locator('#asof').inner_text().startswith('PAPER · reported ')
+        h.close()
+
+
 if __name__ == '__main__':
     test_causes()
     test_banner_slot_height()
     test_architecture()
     test_empty_explanations()
-    print('states: causes, banner slot, architecture and empty explanations passed')
+    test_metrics_source_line()
+    print('states: causes, banner slot, architecture, empty explanations and source line passed')
