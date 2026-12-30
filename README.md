@@ -16,3 +16,10 @@ Run `python3 -B tests/observatory_browser.py` with Playwright and Chrome install
 
 ## PAPER public readback
 Set IV_SOL_PUBLIC_PROJECTION_URL on Vercel to the approved, already public UNITERA HTTPS object ending in /observatory.json. Credentials, query strings and redirects are refused. The same-origin endpoint returns 503 UNAVAILABLE until fresh PAPER evidence is available. It never writes to the source. Run node tests/projection.cjs and the browser checks before promotion.
+
+## Deployment attestation
+`/desk` renders the revision this deployment was built from, taken from `VERCEL_GIT_COMMIT_SHA` and from nothing else: `Deployment revision</dt><dd><code title="<revision>">` plus the same value as `{"deploymentRevision":"<revision>"}`. It is read by the backend's judge, which compares it with the revision it pinned the contract to. A deployment that cannot name a full object id answers 503 and attests nothing, which is the intended failure. Both 40-hex (SHA-1) and 64-hex (SHA-256) ids are published as-is; the closing quote bounds the marker, so a longer id can never be read as a shorter one.
+
+## The published contract
+`lib/public-v2.ts` exports `publicProjection.safeParse`, the contract the backend's judge runs against a produced projection before it is published. It is never served and never bundled, so it adds nothing to the shipped bytes or the gzip budget. It enforces what `api/observatory.js` enforces, and refuses wherever the endpoint would instead drop an undeclared key, a nested object in a scalar field, an unapproved public record or an unverified token — a payload that no longer says what the producer published is drift, so the refusal happens before publication. Freshness stays with the endpoint and the publisher: `asOf` must carry a timezone, but the 300 s window is a property of the moment of reading, not of the document. `node tests/contract.cjs` pins the relationship between the two implementations.
+

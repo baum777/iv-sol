@@ -1,0 +1,12 @@
+{
+  "name": "iv-sol",
+  "version": "0.0.0",
+  "private": true,
+  "description": "IV / SOL agent performance observatory: static frontend, one projection function, one deployment-attestation route.",
+  "scripts": {
+    "test": "node tests/budget.cjs && node tests/projection.cjs && node tests/contract.cjs && node tests/attestation.cjs"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.3"
+  }
+}
