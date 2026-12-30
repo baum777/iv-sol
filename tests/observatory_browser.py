@@ -14,8 +14,7 @@ with sync_playwright() as pw:
   else: r.fulfill(status=404,body='')
  p.route('**/*',route)
  p.goto('https://localhost/index.html')
- p.wait_for_timeout(500)
- assert 'RUNTIME OFFLINE' in p.locator('body').inner_text()
+ p.wait_for_function("() => document.getElementById('status').textContent === 'RUNTIME OFFLINE'", timeout=20000)
  print(p.evaluate('''() => {
  const now=new Date().toISOString();
  const mode=m=>({executionMode:m,qualification:'QUALIFIED',agents:['M01','M02','M03','M04'].map(id=>({id,trades:0})),tokens:[],positions:[],trades:[],history:[]});

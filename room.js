@@ -3,6 +3,21 @@ const roles=['Conviction & impulse','Adaptation & flow','Abstraction & signal','
 const canvas=$('world'),ctx=canvas.getContext('2d'),tau=2*Math.PI
 const reduce=matchMedia('(prefers-reduced-motion: reduce)')
 let focus=-1,tab=0,zoom=1,target=1,yaw=0,pitch=.45,panX=0,panZ=0,drag,hits=[],W,H
+let flowMix=0,labelMix=0,particles=0
+const hex2rgb=h=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)]
+const mixColor=(a,b,k)=>{const A=hex2rgb(a),B=hex2rgb(b);return 'rgb('+A.map((v,i)=>Math.round(v+(B[i]-v)*k)).join(',')+')'}
+function roomState(){const d=data(),active=Boolean(d);return {active,flow:active&&d.trades.length>0,mode:active?mode:''}}
+function roomText(){
+ const rs=roomState()
+ $('cap-state').textContent=rs.active?(rs.flow?rs.mode+' · '+(rs.mode==='REAL'?'finalized receipts':'evidence flowing'):rs.mode+' · no activity reported yet'):'Offline · no verified activity'
+ const label=rs.active?(rs.flow?'Four agents, '+rs.mode+' mode, evidence available.':'Four agents, '+rs.mode+' mode, no activity reported yet.'):'Four agents and one meta peer, offline, no verified activity.'
+ canvas.setAttribute('aria-label',label)
+ const live=$('world-live');if(live&&live.textContent!==label)live.textContent=label
+}
+let arrived=false,arrivalStart=performance.now()
+const TL={hub:[0,240],ring:j=>[60+60*j,240],agent:i=>[180+120*i,240],link:[740,240]}
+const prog=(ms,delay,dur)=>arrived||reduce.matches?1:Math.max(0,Math.min(1,(ms-arrivalStart-delay)/dur))
+new IntersectionObserver((entries,obs)=>{if(!entries.some(e=>e.isIntersecting))return;obs.disconnect();arrived=false;arrivalStart=performance.now()},{threshold:.25}).observe(canvas)
 const buttons=agents.map((a,i)=>{
  const b=make('button')
  b.style.setProperty('--tone',a.color)
@@ -50,16 +65,25 @@ new ResizeObserver(()=>{
 }).observe(canvas)
 const logo=new Image()
 logo.src='data:image/svg+xml,'+encodeURIComponent(new XMLSerializer().serializeToString(document.querySelector('.mark svg')))
+const DAMP_MS=180
 let last=0
 function frame(ms){
  requestAnimationFrame(frame)
  if(!W||ms-last<32||canvas.getBoundingClientRect().bottom<0)return
+ const dt=Math.min(ms-last,100)
  last=ms
+ if(!arrived&&ms-arrivalStart>1000)arrived=true
+ const hubP=prog(ms,TL.hub[0],TL.hub[1]),linkP=prog(ms,TL.link[0],TL.link[1])
+ const agentP=i=>prog(ms,TL.agent(i)[0],TL.agent(i)[1])
+ const ringP=[0,1,2,3].map(j=>prog(ms,TL.ring(j)[0],TL.ring(j)[1]))
  const t=reduce.matches?0:ms*.00028,mobile=W<730
  const X=mobile?W*.245:W*.346,Z=mobile?H*.41:H*.33
  const nodes=[[-X,-Z],[-(mobile?X*.84:X*.57),Z],[mobile?X*.84:X*.57,Z],[X,-Z],[0,0]]
- const [cx,cz]=nodes[focus]||nodes[4],ease=reduce.matches?1:.115
+ const [cx,cz]=nodes[focus]||nodes[4],ease=reduce.matches?1:1-Math.exp(-dt/DAMP_MS)
  panX+=(cx-panX)*ease;panZ+=(cz-panZ)*ease;zoom+=(target-zoom)*ease
+ const rs=roomState()
+ flowMix+=((rs.flow?1:0)-flowMix)*ease;labelMix+=((rs.active?1:0)-labelMix)*ease
+ particles=0
  const R=Math.min(W/(mobile?9.8:19),H*.128)
  const co=Math.cos(yaw),si=Math.sin(yaw),s=Math.sin(pitch),c=Math.cos(pitch)
  function project(x,y,z){
@@ -79,30 +103,34 @@ function frame(ms){
   path([project(-1500,-R,i),project(1500,-R,i)],'#ffffff0c')
  }
  const center=project(0,0,0)
- for(const r of [.46,.91,1,1.22]){
+ for(const [j,r] of [.46,.91,1,1.22].entries()){
+  ctx.globalAlpha=ringP[j]
   if(r===1)ctx.setLineDash([1,6])
   loop(160,a=>project(X*1.17*r*Math.cos(a),0,Z*1.82*r*Math.sin(a)),'#ffffff27')
   ctx.setLineDash([])
  }
+ ctx.globalAlpha=1
  hits=[]
  nodes.map(([x,z],i)=>({x,z,i,p:project(x,0,z)})).sort((a,b)=>a.p[3]-b.p[3]).forEach(({x,z,i,p})=>{
-  const [u,v,k]=p,col=agents[i]?.color||'#F4F4F4',r=R*k*(i===4?.56:1)
+  const [u,v,k]=p,col=agents[i]?.color||'#F4F4F4',r=R*k*(i===4?.56*(.6+.4*hubP):1)
   if(u<-2*r||u>W+2*r||v<-2*r||v>H+2*r)return
-  ctx.globalAlpha=focus>=0&&focus<4&&focus!==i?.22:1
+  const lit=!(focus>=0&&focus<4&&focus!==i),base=(lit?1:.22)*(i===4?hubP:agentP(i))
+  ctx.globalAlpha=base*linkP
   if(i<4){
-   ctx.setLineDash([3,5]);path([center,p],col+'88');ctx.setLineDash([])
-   for(let j=0;j<4;j++){
-    const f=(t*.3+j*.25)%1
-    ctx.fillStyle=col;ctx.fillRect(u+(center[0]-u)*f,v+(center[1]-v)*f,2,2)
-   }
+   if(rs.active)path([center,p],col+'88');else{ctx.setLineDash([3,5]);path([center,p],col+'59');ctx.setLineDash([])}
   }
+  ctx.globalAlpha=base
+  if(i<4&&flowMix>.02&&lit){ctx.globalAlpha=base*flowMix;for(let j=0;j<4;j++){const f=(t*.3+j*.25)%1;ctx.fillStyle=col;ctx.fillRect(u+(center[0]-u)*f,v+(center[1]-v)*f,2,2);particles++}ctx.globalAlpha=base}
   const glow=ctx.createRadialGradient(u,v,0,u,v,r*2)
   glow.addColorStop(0,col+'38');glow.addColorStop(1,col+'00')
   ctx.fillStyle=glow;ctx.fillRect(u-r*2,v-r*2,4*r,4*r)
   const pt=(a,b,d)=>project(x+a*R,b*R,z+d*R)
   if(i===4){
    for(const f of [1,1.25,1.55]){
-    ctx.beginPath();ctx.arc(u,v,r*f,0,tau);ctx.strokeStyle='#ffffff55';ctx.stroke()
+    ctx.beginPath();ctx.arc(u,v,r*f,0,tau)
+    ctx.strokeStyle=rs.active?'#ffffff55':'#ffffff22'
+    if(f===1.25)ctx.setLineDash(rs.active&&rs.mode==='PAPER'?[3,5]:[])
+    ctx.stroke();ctx.setLineDash([])
     if(f===1){ctx.fillStyle='#101010';ctx.fill()}
    }
    if(logo.naturalWidth)ctx.drawImage(logo,u-r*.85,v-r*.85,r*1.7,r*1.7)
@@ -121,7 +149,7 @@ function frame(ms){
     ctx.fillStyle=col+(j%4?'88':'dd');ctx.fillRect(px,py,j%4?1:2,j%4?1:2)
    }
   }
-  ctx.textAlign='center';ctx.font='500 12px "IBM Plex Mono",monospace';ctx.fillStyle=col
+  ctx.textAlign='center';ctx.font='500 12px "IBM Plex Mono",monospace';ctx.fillStyle=mixColor('#A0A0A0',col,labelMix)
   if(i<4||focus===4)ctx.fillText(i===4?'D03':agents[i].name+' / '+agents[i].id,u,v+r*1.52+14)
   hits.unshift({x:u,y:v,i,r:r*1.55+16})
  })
@@ -163,7 +191,11 @@ function workspace(){
   }
   box.append(el)
  }
- if(box.children.length===1)box.append(make('p','',category==='Traded'&&d?'No trades reported for '+a.name+'.':'No public entries available for '+id+' / '+category+'.'))
+ if(box.children.length===1){
+  const note=make('p','empty-note'),traded=category==='Traded'&&d
+  note.append(make('strong','',traded?'No trades reported for '+a.name:'No public entries available for '+id+' / '+category),make('span','',traded?'Tokens this agent traded in the selected mode.':'Approved public entries of this category, published by the agent.'),make('span','why','Why it is empty · '+(d?(traded?'no traded token is reported for this agent in this mode.':'no approved entry of this category is published.'):stateWhy())),make('span','when','When it fills · '+(traded?'as soon as a traded token for this agent is reported (checked every 30 s).':'as soon as the agent publishes an approved entry.')))
+  box.append(note)
+ }
 }
 $('measure').onchange=()=>{
  $('chart').setAttribute('aria-label',$('measure').selectedOptions[0].text+' by agent')
@@ -188,7 +220,11 @@ function treasury(){
  }
  box.replaceChildren(controls,make('p','',policy?'Target shares only · Select a band to inspect its allocation.':'Creator fees, trading profits, wallet distribution and inference funding · Finalized USD transfers only'))
  history.replaceChildren()
- if(!links.length){box.append(make('p','','No verified transfers available.'));return}
+ if(!links.length){
+  const note=make('p','empty-note')
+  note.append(make('strong','','No verified transfers available'),make('span','','Creator fees, trading profits, wallet distribution and inference funding appear here as finalized USD transfers with a Solscan receipt.'),make('span','why','Why it is empty · '+(projection?.modes.REAL?'no finalized transfer is reported.':'no qualified REAL report is connected.')),make('span','when','When it fills · as soon as a finalized transfer is reported (checked every 30 s).'))
+  box.append(note);return
+ }
  const total=links.reduce((n,l)=>n+l.value,0),height=Math.max(280,links.length*40)
  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
  svg.setAttribute('viewBox','0 0 820 '+height)
