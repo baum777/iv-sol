@@ -161,7 +161,33 @@ def test_room_states():
         h.close()
 
 
+def test_arrival():
+    with sync_playwright() as pw:
+        h = Harness(pw)
+        p = h.page
+        source = h.room_source()
+        assert 'IntersectionObserver' in source
+        assert 'disconnect' in source
+        assert 'arrivalStart' in source
+
+        p.wait_for_timeout(1500)
+        assert p.evaluate("() => arrived") is True
+        assert p.evaluate("() => particles") == 0
+
+        h2 = Harness(pw)
+        h2.page.emulate_media(reduced_motion='reduce')
+        h2.page.wait_for_timeout(1500)
+        first = h2.page.evaluate("() => document.getElementById('world').toDataURL()")
+        h2.page.wait_for_timeout(400)
+        second = h2.page.evaluate("() => document.getElementById('world').toDataURL()")
+        assert first == second, 'Reduced Motion muss ein statisches Bild ergeben'
+        assert h2.page.evaluate("() => arrived") is True
+        h.close()
+        h2.close()
+
+
 if __name__ == '__main__':
     test_damping()
     test_room_states()
-    print('room: damping and state signals passed')
+    test_arrival()
+    print('room: damping, state signals and arrival passed')

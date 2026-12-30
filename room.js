@@ -8,6 +8,10 @@ const hex2rgb=h=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h
 const mixColor=(a,b,k)=>{const A=hex2rgb(a),B=hex2rgb(b);return 'rgb('+A.map((v,i)=>Math.round(v+(B[i]-v)*k)).join(',')+')'}
 function roomState(){const d=data(),active=Boolean(d);return {active,flow:active&&d.trades.length>0,mode:active?mode:''}}
 function roomText(){const rs=roomState();$('cap-state').textContent=rs.active?(rs.flow?rs.mode+' · '+(rs.mode==='REAL'?'finalized receipts':'evidence flowing'):rs.mode+' · no activity reported yet'):'Offline · no verified activity'}
+let arrived=false,arrivalStart=performance.now()
+const TL={hub:[0,240],ring:j=>[60+60*j,240],agent:i=>[180+120*i,240],link:[740,240]}
+const prog=(ms,delay,dur)=>arrived||reduce.matches?1:Math.max(0,Math.min(1,(ms-arrivalStart-delay)/dur))
+new IntersectionObserver((entries,obs)=>{if(!entries.some(e=>e.isIntersecting))return;obs.disconnect();arrived=false;arrivalStart=performance.now()},{threshold:.25}).observe(canvas)
 const buttons=agents.map((a,i)=>{
  const b=make('button')
  b.style.setProperty('--tone',a.color)
@@ -62,6 +66,10 @@ function frame(ms){
  if(!W||ms-last<32||canvas.getBoundingClientRect().bottom<0)return
  const dt=Math.min(ms-last,100)
  last=ms
+ if(!arrived&&ms-arrivalStart>1000)arrived=true
+ const hubP=prog(ms,TL.hub[0],TL.hub[1]),linkP=prog(ms,TL.link[0],TL.link[1])
+ const agentP=i=>prog(ms,TL.agent(i)[0],TL.agent(i)[1])
+ const ringP=[0,1,2,3].map(j=>prog(ms,TL.ring(j)[0],TL.ring(j)[1]))
  const t=reduce.matches?0:ms*.00028,mobile=W<730
  const X=mobile?W*.245:W*.346,Z=mobile?H*.41:H*.33
  const nodes=[[-X,-Z],[-(mobile?X*.84:X*.57),Z],[mobile?X*.84:X*.57,Z],[X,-Z],[0,0]]
@@ -89,21 +97,24 @@ function frame(ms){
   path([project(-1500,-R,i),project(1500,-R,i)],'#ffffff0c')
  }
  const center=project(0,0,0)
- for(const r of [.46,.91,1,1.22]){
+ for(const [j,r] of [.46,.91,1,1.22].entries()){
+  ctx.globalAlpha=ringP[j]
   if(r===1)ctx.setLineDash([1,6])
   loop(160,a=>project(X*1.17*r*Math.cos(a),0,Z*1.82*r*Math.sin(a)),'#ffffff27')
   ctx.setLineDash([])
  }
+ ctx.globalAlpha=1
  hits=[]
  nodes.map(([x,z],i)=>({x,z,i,p:project(x,0,z)})).sort((a,b)=>a.p[3]-b.p[3]).forEach(({x,z,i,p})=>{
-  const [u,v,k]=p,col=agents[i]?.color||'#F4F4F4',r=R*k*(i===4?.56:1)
+  const [u,v,k]=p,col=agents[i]?.color||'#F4F4F4',r=R*k*(i===4?.56*(.6+.4*hubP):1)
   if(u<-2*r||u>W+2*r||v<-2*r||v>H+2*r)return
-  const lit=!(focus>=0&&focus<4&&focus!==i),base=lit?1:.22
-  ctx.globalAlpha=base
+  const lit=!(focus>=0&&focus<4&&focus!==i),base=(lit?1:.22)*(i===4?hubP:agentP(i))
+  ctx.globalAlpha=base*linkP
   if(i<4){
    if(rs.active)path([center,p],col+'88');else{ctx.setLineDash([3,5]);path([center,p],col+'59');ctx.setLineDash([])}
-   if(flowMix>.02&&lit){ctx.globalAlpha=base*flowMix;for(let j=0;j<4;j++){const f=(t*.3+j*.25)%1;ctx.fillStyle=col;ctx.fillRect(u+(center[0]-u)*f,v+(center[1]-v)*f,2,2);particles++}ctx.globalAlpha=base}
   }
+  ctx.globalAlpha=base
+  if(i<4&&flowMix>.02&&lit){ctx.globalAlpha=base*flowMix;for(let j=0;j<4;j++){const f=(t*.3+j*.25)%1;ctx.fillStyle=col;ctx.fillRect(u+(center[0]-u)*f,v+(center[1]-v)*f,2,2);particles++}ctx.globalAlpha=base}
   const glow=ctx.createRadialGradient(u,v,0,u,v,r*2)
   glow.addColorStop(0,col+'38');glow.addColorStop(1,col+'00')
   ctx.fillStyle=glow;ctx.fillRect(u-r*2,v-r*2,4*r,4*r)
