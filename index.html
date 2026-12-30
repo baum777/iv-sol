@@ -110,7 +110,7 @@ td:first-child,th:first-child{text-align:left}
 @media(prefers-reduced-motion:reduce){.dot.pulse{animation:none}}
 .banner-slot{min-height:64px;margin-bottom:16px}
 .banner{display:flex;align-items:center;gap:14px;border:1px solid var(--ash);border-radius:2px;padding:13px 16px;font-size:11px;line-height:1.65;color:var(--muted)}
-.chip{display:inline-flex;align-items:center;gap:6px;font-size:10px;letter-spacing:1.2px;padding:5px 9px;border:1px solid var(--ash);border-radius:2px;white-space:nowrap;color:var(--muted)}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:10px;letter-spacing:1.2px;padding:5px 9px;border:1px solid var(--ash);border-radius:2px;white-space:nowrap;text-transform:uppercase;color:var(--muted)}
 .chip i{width:6px;height:6px;border-radius:50%;background:currentColor;display:inline-block}
 .chip.verified{background:var(--fg);color:var(--bg);border-color:var(--fg);font-weight:500}
 .chip.target{border-color:var(--muted);color:var(--fg)}
@@ -153,10 +153,10 @@ td:first-child,th:first-child{text-align:left}
 <article class="card"><span class="n">02</span><h3>The proof</h3><p>PAPER: every execution carries an evidence ID. REAL: every execution carries a finalized Solana signature.</p><div class="foot"><span class="chip verified"><i></i>Verified</span><span class="src">Source · projection schema</span></div></article>
 <article class="card"><span class="n">03</span><h3>The benefit</h3><p>$IV links the four agents to the desk. Where value goes is defined in section 02.</p><div class="foot"><span class="chip target"><i></i>Target</span><span class="src">Source · constitution v3.1</span></div></article>
 </div>
-<div id="space"><canvas id="world" aria-label="Orbit the four agents by dragging"></canvas>
+<div id="room"><div id="space"><canvas id="world" aria-label="Orbit the four agents by dragging"></canvas>
 <div class="tools"><span class="k" id="view">01 / Agent network</span><div class="mode"><button id="network">Network</button><button id="meta">Meta · D03</button></div></div>
 <div class="tools bottom"><span>Drag to orbit · Select an agent</span><div><button id="minus" aria-label="Zoom out">−</button><button id="plus" aria-label="Zoom in">+</button><button id="reset">Reset</button></div></div></div>
-<div id="keys"></div><div id="work" hidden><div class="ph"><h2 id="who"></h2><button id="closeWork">Close ×</button></div><div id="tabs"></div><div id="records"></div></div></section>
+<div id="keys"></div><div id="work" hidden><div class="ph"><h2 id="who"></h2><button id="closeWork">Close ×</button></div><div id="tabs"></div><div id="records"></div></div></div></section>
 <section class="sec" id="benefit">
 <div class="sec-head"><div><div class="eyebrow">02 / What you get</div><h2>How does trading turn into value — and where does it go?</h2><p class="lead">Only finalized REAL transfers count as value. The split below is the constitution's target, not a payout.</p></div><div class="right"><span class="chip target"><i></i>Target</span><span class="k">Allocation · not realized</span></div></div>
 <div class="cards four">

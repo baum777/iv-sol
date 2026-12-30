@@ -201,24 +201,24 @@ def test_architecture():
         assert text.count('APY') == 1, text.count('APY')
         assert 'guaranteed' not in text
 
-        assert p.locator('#chip-system').inner_text().strip() == 'Offline'
-        assert p.locator('#chip-performance').inner_text().strip() == 'Offline'
-        assert p.locator('#chip-proof').inner_text().strip() == 'Offline'
-        assert p.locator('#chip-token').inner_text().strip() == 'Unverified'
-        assert p.locator('#chip-value').inner_text().strip() == 'Offline'
+        assert p.locator('#chip-system').inner_text().strip().upper() == 'OFFLINE'
+        assert p.locator('#chip-performance').inner_text().strip().upper() == 'OFFLINE'
+        assert p.locator('#chip-proof').inner_text().strip().upper() == 'OFFLINE'
+        assert p.locator('#chip-token').inner_text().strip().upper() == 'UNVERIFIED'
+        assert p.locator('#chip-value').inner_text().strip().upper() == 'OFFLINE'
 
         h.state['body'] = projection()
         h.refresh()
-        assert p.locator('#chip-system').inner_text().strip() == 'Verified'
-        assert p.locator('#chip-performance').inner_text().strip() == 'Verified'
-        assert p.locator('#chip-proof').inner_text().strip() == 'Verified'
-        assert p.locator('#chip-token').inner_text().strip() == 'Unverified'
-        assert p.locator('#chip-value').inner_text().strip() == 'Verified'
+        assert p.locator('#chip-system').inner_text().strip().upper() == 'VERIFIED'
+        assert p.locator('#chip-performance').inner_text().strip().upper() == 'VERIFIED'
+        assert p.locator('#chip-proof').inner_text().strip().upper() == 'VERIFIED'
+        assert p.locator('#chip-token').inner_text().strip().upper() == 'UNVERIFIED'
+        assert p.locator('#chip-value').inner_text().strip().upper() == 'VERIFIED'
         assert 'no transfers reported' in p.locator('#value-src').inner_text()
 
         h.state['body'] = projection(token=dict(verified=True, mint=USDC))
         h.refresh()
-        assert p.locator('#chip-token').inner_text().strip() == 'Verified'
+        assert p.locator('#chip-token').inner_text().strip().upper() == 'VERIFIED'
         assert p.locator('#mint-state').inner_text().strip().startswith('Mint · ')
         h.close()
 
