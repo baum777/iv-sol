@@ -293,6 +293,44 @@ def test_connecting():
         h.close()
 
 
+def test_status_pill():
+    with sync_playwright() as pw:
+        h = Harness(pw)
+        h.page.wait_for_load_state('networkidle')
+        p = h.page
+
+        assert p.evaluate("() => document.getElementById('status-btn').tagName") == 'BUTTON'
+        assert p.evaluate("() => document.getElementById('status-btn').contains(document.getElementById('status'))")
+        assert p.evaluate("() => !document.getElementById('status-btn').contains(document.getElementById('status-live'))")
+        assert p.evaluate("() => document.getElementById('status-live').getAttribute('aria-live')") == 'polite'
+        assert p.evaluate("() => document.querySelector('#status-btn [role=status]') === null")
+        assert p.locator('#status-live').text_content() == 'RUNTIME OFFLINE'
+        assert not p.locator('#status-why').is_visible()
+
+        p.locator('#status-btn').click()
+        assert p.locator('#status-why').is_visible()
+        assert p.locator('#status-btn').get_attribute('aria-expanded') == 'true'
+        assert p.locator('#why-offline').inner_text() == 'Offline: no qualified report is connected.'
+        assert p.locator('#why-mode').inner_text() == 'Mode unavailable: this mode has no qualified report.'
+        assert p.evaluate("() => document.getElementById('why-offline').classList.contains('current')")
+        assert not p.evaluate("() => document.getElementById('why-mode').classList.contains('current')")
+
+        p.locator('#status-btn').click()
+        assert not p.locator('#status-why').is_visible()
+        assert p.locator('#status-btn').get_attribute('aria-expanded') == 'false'
+
+        p.locator('#status-btn').focus()
+        p.keyboard.press('Enter')
+        assert p.locator('#status-why').is_visible()
+
+        h.state['body'] = projection(modes={'PAPER': mode('PAPER')})
+        h.refresh()
+        p.locator('[data-mode="REAL"]').first.click()
+        assert p.evaluate("() => document.getElementById('why-mode').classList.contains('current')")
+        assert p.locator('#status-live').text_content() == 'MODE UNAVAILABLE'
+        h.close()
+
+
 if __name__ == '__main__':
     test_causes()
     test_banner_slot_height()
@@ -300,4 +338,5 @@ if __name__ == '__main__':
     test_empty_explanations()
     test_metrics_source_line()
     test_connecting()
-    print('states: causes, banner slot, architecture, empty explanations, source line and connecting passed')
+    test_status_pill()
+    print('states: causes, banner slot, architecture, empty explanations, source line, connecting and status pill passed')
