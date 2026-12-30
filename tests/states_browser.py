@@ -271,10 +271,33 @@ def test_metrics_source_line():
         h.close()
 
 
+def test_connecting():
+    with sync_playwright() as pw:
+        h = Harness(pw, body=projection(), hold=True)
+        p = h.page
+        assert p.locator('#status').inner_text() == 'CONNECTING'
+        assert p.locator('#status-dot').evaluate("el => el.classList.contains('pulse')")
+        assert not p.locator('#banner').is_visible()
+
+        h.release()
+        p.wait_for_function("() => document.getElementById('status').textContent === 'QUALIFIED PROJECTION'",
+                            timeout=20000)
+        assert not p.locator('#status-dot').evaluate("el => el.classList.contains('pulse')")
+        assert p.locator('#status-dot').evaluate("el => el.classList.contains('live')")
+        assert not p.locator('#banner').is_visible()
+
+        # ein späterer Abruf zeigt kein CONNECTING mehr
+        h.state['body'] = projection(asOf=now(-6))
+        h.refresh()
+        assert p.locator('#status').inner_text() == 'RUNTIME OFFLINE'
+        h.close()
+
+
 if __name__ == '__main__':
     test_causes()
     test_banner_slot_height()
     test_architecture()
     test_empty_explanations()
     test_metrics_source_line()
-    print('states: causes, banner slot, architecture, empty explanations and source line passed')
+    test_connecting()
+    print('states: causes, banner slot, architecture, empty explanations, source line and connecting passed')
