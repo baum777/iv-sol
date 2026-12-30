@@ -3,6 +3,11 @@ const roles=['Conviction & impulse','Adaptation & flow','Abstraction & signal','
 const canvas=$('world'),ctx=canvas.getContext('2d'),tau=2*Math.PI
 const reduce=matchMedia('(prefers-reduced-motion: reduce)')
 let focus=-1,tab=0,zoom=1,target=1,yaw=0,pitch=.45,panX=0,panZ=0,drag,hits=[],W,H
+let flowMix=0,labelMix=0,particles=0
+const hex2rgb=h=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)]
+const mixColor=(a,b,k)=>{const A=hex2rgb(a),B=hex2rgb(b);return 'rgb('+A.map((v,i)=>Math.round(v+(B[i]-v)*k)).join(',')+')'}
+function roomState(){const d=data(),active=Boolean(d);return {active,flow:active&&d.trades.length>0,mode:active?mode:''}}
+function roomText(){const rs=roomState();$('cap-state').textContent=rs.active?(rs.flow?rs.mode+' · '+(rs.mode==='REAL'?'finalized receipts':'evidence flowing'):rs.mode+' · no activity reported yet'):'Offline · no verified activity'}
 const buttons=agents.map((a,i)=>{
  const b=make('button')
  b.style.setProperty('--tone',a.color)
@@ -62,6 +67,9 @@ function frame(ms){
  const nodes=[[-X,-Z],[-(mobile?X*.84:X*.57),Z],[mobile?X*.84:X*.57,Z],[X,-Z],[0,0]]
  const [cx,cz]=nodes[focus]||nodes[4],ease=reduce.matches?1:1-Math.exp(-dt/DAMP_MS)
  panX+=(cx-panX)*ease;panZ+=(cz-panZ)*ease;zoom+=(target-zoom)*ease
+ const rs=roomState()
+ flowMix+=((rs.flow?1:0)-flowMix)*ease;labelMix+=((rs.active?1:0)-labelMix)*ease
+ particles=0
  const R=Math.min(W/(mobile?9.8:19),H*.128)
  const co=Math.cos(yaw),si=Math.sin(yaw),s=Math.sin(pitch),c=Math.cos(pitch)
  function project(x,y,z){
@@ -90,13 +98,11 @@ function frame(ms){
  nodes.map(([x,z],i)=>({x,z,i,p:project(x,0,z)})).sort((a,b)=>a.p[3]-b.p[3]).forEach(({x,z,i,p})=>{
   const [u,v,k]=p,col=agents[i]?.color||'#F4F4F4',r=R*k*(i===4?.56:1)
   if(u<-2*r||u>W+2*r||v<-2*r||v>H+2*r)return
-  ctx.globalAlpha=focus>=0&&focus<4&&focus!==i?.22:1
+  const lit=!(focus>=0&&focus<4&&focus!==i),base=lit?1:.22
+  ctx.globalAlpha=base
   if(i<4){
-   ctx.setLineDash([3,5]);path([center,p],col+'88');ctx.setLineDash([])
-   for(let j=0;j<4;j++){
-    const f=(t*.3+j*.25)%1
-    ctx.fillStyle=col;ctx.fillRect(u+(center[0]-u)*f,v+(center[1]-v)*f,2,2)
-   }
+   if(rs.active)path([center,p],col+'88');else{ctx.setLineDash([3,5]);path([center,p],col+'59');ctx.setLineDash([])}
+   if(flowMix>.02&&lit){ctx.globalAlpha=base*flowMix;for(let j=0;j<4;j++){const f=(t*.3+j*.25)%1;ctx.fillStyle=col;ctx.fillRect(u+(center[0]-u)*f,v+(center[1]-v)*f,2,2);particles++}ctx.globalAlpha=base}
   }
   const glow=ctx.createRadialGradient(u,v,0,u,v,r*2)
   glow.addColorStop(0,col+'38');glow.addColorStop(1,col+'00')
@@ -104,7 +110,10 @@ function frame(ms){
   const pt=(a,b,d)=>project(x+a*R,b*R,z+d*R)
   if(i===4){
    for(const f of [1,1.25,1.55]){
-    ctx.beginPath();ctx.arc(u,v,r*f,0,tau);ctx.strokeStyle='#ffffff55';ctx.stroke()
+    ctx.beginPath();ctx.arc(u,v,r*f,0,tau)
+    ctx.strokeStyle=rs.active?'#ffffff55':'#ffffff22'
+    if(f===1.25)ctx.setLineDash(rs.active&&rs.mode==='PAPER'?[3,5]:[])
+    ctx.stroke();ctx.setLineDash([])
     if(f===1){ctx.fillStyle='#101010';ctx.fill()}
    }
    if(logo.naturalWidth)ctx.drawImage(logo,u-r*.85,v-r*.85,r*1.7,r*1.7)
@@ -123,7 +132,7 @@ function frame(ms){
     ctx.fillStyle=col+(j%4?'88':'dd');ctx.fillRect(px,py,j%4?1:2,j%4?1:2)
    }
   }
-  ctx.textAlign='center';ctx.font='500 12px "IBM Plex Mono",monospace';ctx.fillStyle=col
+  ctx.textAlign='center';ctx.font='500 12px "IBM Plex Mono",monospace';ctx.fillStyle=mixColor('#A0A0A0',col,labelMix)
   if(i<4||focus===4)ctx.fillText(i===4?'D03':agents[i].name+' / '+agents[i].id,u,v+r*1.52+14)
   hits.unshift({x:u,y:v,i,r:r*1.55+16})
  })

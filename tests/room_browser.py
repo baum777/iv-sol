@@ -124,6 +124,44 @@ def test_damping():
         h.close()
 
 
+def test_room_states():
+    with sync_playwright() as pw:
+        h = Harness(pw)
+        p = h.page
+
+        assert p.evaluate("() => roomState()") == {'active': False, 'flow': False, 'mode': ''}
+        assert p.locator('#cap-state').inner_text() == 'Offline · no verified activity'
+        p.wait_for_timeout(700)
+        assert p.evaluate("() => particles") == 0
+        offline_shot = p.evaluate("() => document.getElementById('world').toDataURL()")
+
+        h.state['body'] = projection()
+        h.refresh()
+        assert p.evaluate("() => roomState()") == {'active': True, 'flow': False, 'mode': 'PAPER'}
+        assert p.locator('#cap-state').inner_text() == 'PAPER · no activity reported yet'
+        p.wait_for_timeout(700)
+        assert p.evaluate("() => particles") == 0
+
+        h.state['body'] = with_trade()
+        h.refresh()
+        assert p.evaluate("() => roomState()") == {'active': True, 'flow': True, 'mode': 'PAPER'}
+        assert p.locator('#cap-state').inner_text() == 'PAPER · evidence flowing'
+        p.wait_for_timeout(700)
+        assert p.evaluate("() => particles") == 16
+        assert p.evaluate("() => document.getElementById('world').toDataURL()") != offline_shot
+
+        p.evaluate("() => select(0)")
+        p.wait_for_timeout(700)
+        assert p.evaluate("() => particles") == 4
+
+        h.state['body'] = with_trade(real=True)
+        h.refresh()
+        p.locator('[data-mode="REAL"]').first.click()
+        assert p.locator('#cap-state').inner_text() == 'REAL · finalized receipts'
+        h.close()
+
+
 if __name__ == '__main__':
     test_damping()
-    print('room: damping passed')
+    test_room_states()
+    print('room: damping and state signals passed')
