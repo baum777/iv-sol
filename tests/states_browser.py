@@ -374,6 +374,22 @@ def test_transitions():
         assert p.locator('#total-trades').inner_text() == '7'
         assert not p.evaluate("() => document.getElementById('total-trades').classList.contains('swap-out')")
 
+        # T2 — Vorzeichen und .negative bleiben erhalten
+        h.state['body'] = projection(modes={'PAPER': mode('PAPER', agents=[
+            dict(id='M01', trades=1, realizedPnlUsd=1.5, unrealizedPnlUsd=-2.5),
+            dict(id='M02', trades=0, realizedPnlUsd=0, unrealizedPnlUsd=0),
+            dict(id='M03', trades=0, realizedPnlUsd=0, unrealizedPnlUsd=0),
+            dict(id='M04', trades=0, realizedPnlUsd=0, unrealizedPnlUsd=0)]),
+            'REAL': mode('REAL')})
+        h.refresh()
+        p.wait_for_function("() => document.getElementById('total-pnl').textContent.startsWith('+')"
+                            " && !document.getElementById('total-pnl').classList.contains('swap-out')"
+                            " && document.getElementById('unrealized').textContent.startsWith('-')"
+                            " && !document.getElementById('unrealized').classList.contains('swap-out')",
+                            timeout=5000)
+        assert p.locator('#total-pnl').inner_text().startswith('+')
+        assert p.evaluate("() => document.getElementById('unrealized').classList.contains('negative')")
+
         # T7 — Zeilen-Highlight
         h.state['body'] = with_token()
         h.refresh()
