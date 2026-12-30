@@ -425,6 +425,26 @@ def test_reduced_motion():
         h.close()
 
 
+def test_copy_timer():
+    with sync_playwright() as pw:
+        h = Harness(pw, body=projection(token=dict(verified=True, mint=USDC)))
+        p = h.page
+        p.wait_for_load_state('networkidle')
+        assert not p.locator('#copy-mint').is_disabled()
+
+        p.locator('#copy-mint').click()
+        p.wait_for_function("() => document.getElementById('copy-mint').textContent === 'Copied'", timeout=5000)
+        assert p.locator('#copy-mint').inner_text() == 'Copied'
+        p.wait_for_timeout(2300)
+        assert p.locator('#copy-mint').inner_text() == 'Copy CA'
+
+        h.state['body'] = projection()
+        h.refresh()
+        assert p.locator('#copy-mint').is_disabled()
+        assert p.locator('#mint-label').inner_text() == '$IV · mint not verified'
+        h.close()
+
+
 if __name__ == '__main__':
     test_causes()
     test_banner_slot_height()
@@ -435,4 +455,5 @@ if __name__ == '__main__':
     test_status_pill()
     test_transitions()
     test_reduced_motion()
+    test_copy_timer()
     print('states: all state, content and motion checks passed')
