@@ -135,6 +135,15 @@ const CASES = [
   // The page's own accept-and-render rules: the endpoint serves all of these, and the page would
   // drop the whole mode or silently drop the row, so the contract refuses them before publication.
   {name: 'a token row that is not base58', doc: mutate(d => { d.modes.PAPER.tokens[0].mint = 'Mint111' }), ...stricter},
+  {name: 'a token row that is not base58, with nothing referencing it', doc: mutate(d => {
+    // Nothing else can refuse this document, so the token rule is the only guard that can.
+    d.modes.PAPER.tokens[0].mint = 'Mint111'
+    d.modes.PAPER.positions = []
+    d.modes.PAPER.trades = []
+  }), ...stricter},
+  {name: 'a position row whose mint is not base58', doc: mutate(d => {
+    d.modes.PAPER.positions[0].mint = 'Mint111'
+  }), ...stricter},
   {name: 'a token row reporting no trades', doc: mutate(d => { d.modes.PAPER.tokens[0].trades = 0 }), ...stricter},
   {name: 'a token row with no lastTradeAt', doc: mutate(d => { delete d.modes.PAPER.tokens[0].lastTradeAt }), ...stricter},
   {name: 'a duplicate token row', doc: mutate(d => {
