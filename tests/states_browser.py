@@ -223,8 +223,42 @@ def test_architecture():
         h.close()
 
 
+def test_empty_explanations():
+    with sync_playwright() as pw:
+        h = Harness(pw)
+        h.page.wait_for_load_state('networkidle')
+        p = h.page
+
+        for selector in ['#token-rows .empty', '#position-rows .empty', '#trade-rows .empty']:
+            assert p.locator(selector).count() == 1, selector
+            assert p.locator(selector + ' strong').count() == 1
+            assert p.locator(selector + ' .why').count() == 1
+            assert p.locator(selector + ' .when').count() == 1
+            assert p.locator(selector + ' .why').inner_text().startswith('Why it is empty · ')
+            assert p.locator(selector + ' .when').inner_text().startswith('When it fills · ')
+
+        assert p.locator('#chart-msg .why').count() == 1
+        assert p.locator('#chart-msg .when').count() == 1
+        assert 'no qualified report is connected.' in p.locator('#token-rows .why').inner_text()
+
+        assert p.locator('#treasury-src').count() == 1
+        assert p.locator('#treasury-chip').inner_text().strip().upper() == 'OFFLINE'
+
+        assert p.evaluate("() => document.querySelectorAll('th').length") == 17
+        assert p.evaluate("() => [...document.querySelectorAll('th')].every(th => th.getAttribute('scope') === 'col')")
+
+        h.state['body'] = projection()
+        h.refresh()
+        assert p.locator('#token-rows .empty strong').inner_text() == 'No traded tokens reported'
+        assert 'no matching executed-token records.' in p.locator('#token-rows .why').inner_text()
+        assert p.locator('#trade-rows .empty strong').inner_text() == 'No trades reported'
+        assert 'no trades reported in this mode.' in p.locator('#trade-rows .why').inner_text()
+        h.close()
+
+
 if __name__ == '__main__':
     test_causes()
     test_banner_slot_height()
     test_architecture()
-    print('states: causes, banner slot and architecture passed')
+    test_empty_explanations()
+    print('states: causes, banner slot, architecture and empty explanations passed')
