@@ -60,6 +60,22 @@ def with_records():
     return doc
 
 
+def with_meta_records():
+    """D03's own records: an independent research peer with no trading authority."""
+    doc = projection()
+    doc['modes']['PAPER']['publicRecords'] = [
+        dict(agentId='D03', category='Findings', publication='APPROVED', at=now(),
+             title='Finding', summary='Independent review of the entry.'),
+        dict(agentId='D03', category='Proposals', publication='APPROVED', at=now(),
+             title='Proposal', summary='No veto, no trading authority.'),
+        dict(agentId='D03', category='Findings', publication='DRAFT', at=now(),
+             title='Draft finding', summary='Must not appear.'),
+        dict(agentId='M01', category='Findings', publication='APPROVED', at=now(),
+             title='Agent finding', summary='Must not appear in the meta peer.'),
+    ]
+    return doc
+
+
 class Harness:
     def __init__(self, pw, body=None):
         self.state = dict(config=True, body=body)
@@ -265,6 +281,48 @@ def test_workspace_empty():
         h.close()
 
 
+def test_traded_tab_names_tokens_when_a_report_is_connected():
+    """The Traded tab's empty state is state-dependent, and both states are now pinned.
+
+    Offline there is no report at all, so the panel can only say that no approved entry is
+    published; with a qualified report connected it names traded tokens, because that is what the
+    tab shows. The open point was that only the offline sentence was asserted, which left the
+    connected wording free to drift. Both are asserted now and the page is unchanged.
+    """
+    with sync_playwright() as pw:
+        h = Harness(pw)
+        p = h.page
+        h.state['body'] = projection()
+        h.refresh()
+        p.locator('#keys button').first.click()
+        records = p.locator('#records').inner_text()
+        assert 'No trades reported for FIRE' in records, records
+        assert 'Tokens this agent traded in the selected mode.' in records
+        assert 'Why it is empty · no traded token is reported for this agent in this mode.' in records
+        assert 'When it fills · as soon as a traded token for this agent is reported (checked every 30 s).' in records
+        h.close()
+
+
+def test_a_token_row_the_page_rejects_leaves_the_room_dark():
+    """The page drops a whole mode when a token row does not survive its filter.
+
+    The endpoint would serve this document - it validates no mint - so a publication the publisher
+    believed successful would leave the Observatory dark. That is the failure the contract now
+    refuses before publication, and this is the page-side half of the evidence.
+    """
+    with sync_playwright() as pw:
+        h = Harness(pw)
+        p = h.page
+        doc = with_trade()
+        for name in ('PAPER', 'REAL'):
+            doc['modes'][name]['tokens'][0]['mint'] = 'Mint111'
+        h.state['body'] = doc
+        h.refresh()
+        assert p.evaluate("() => roomState().active") is False
+        assert p.locator('#cap-state').inner_text() == 'Offline · no verified activity'
+        h.close()
+
+
 def test_d03_statement():
     with sync_playwright() as pw:
         h = Harness(pw)
@@ -278,6 +336,26 @@ def test_d03_statement():
         ids = p.evaluate("() => [...document.querySelectorAll('#agents .aid')].map(e => e.textContent)")
         assert ids == ['M01', 'M02', 'M03', 'M04'], ids
         assert 'D03' not in p.locator('#rewards .rlegend').inner_text()
+        h.close()
+
+
+def test_d03_records_render_only_in_their_own_meta_tabs():
+    """D03 is a meta peer: its records are published, and only under its own tabs."""
+    with sync_playwright() as pw:
+        h = Harness(pw)
+        p = h.page
+        h.state['body'] = with_meta_records()
+        h.refresh()
+        p.locator('#meta').click()
+        records = p.locator('#records').inner_text()
+        assert 'D03 / Meta intelligence' in p.locator('#who').inner_text()
+        assert 'Finding' in records and 'Independent review of the entry.' in records
+        assert 'Draft finding' not in records
+        assert 'Agent finding' not in records
+        p.locator('#tabs button').nth(3).click()
+        records = p.locator('#records').inner_text()
+        assert 'Proposal' in records and 'No veto, no trading authority.' in records
+        assert 'Finding' not in records
         h.close()
 
 
@@ -321,6 +399,9 @@ if __name__ == '__main__':
     test_canvas_a11y()
     test_why_rows()
     test_workspace_empty()
+    test_traded_tab_names_tokens_when_a_report_is_connected()
+    test_a_token_row_the_page_rejects_leaves_the_room_dark()
     test_d03_statement()
+    test_d03_records_render_only_in_their_own_meta_tabs()
     test_room_acceptance()
     print('room: all room and transparency checks passed')
