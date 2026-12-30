@@ -456,6 +456,7 @@ def test_chip_coverage():
             counts = p.evaluate("sel => [...document.querySelectorAll(sel)].map(el => el.querySelectorAll('.chip').length)", selector)
             assert counts and all(c == 1 for c in counts), (selector, counts)
 
+        assert p.evaluate("() => document.querySelector('#token .cards .card .src').textContent.trim() === 'Source · backend mint verification'")
         assert p.locator('#chip-mint').inner_text().strip().upper() == 'UNVERIFIED'
         assert p.locator('#token .notdo .chip').count() == 4
         assert p.evaluate("() => [...document.querySelectorAll('#token .notdo .chip')].every(c => c.classList.contains('verified'))")
