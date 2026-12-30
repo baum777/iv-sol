@@ -1,0 +1,93 @@
+from playwright.sync_api import sync_playwright
+from pathlib import Path
+from datetime import datetime, timezone, timedelta
+
+root = Path(__file__).resolve().parents[1]
+MINT = 'A' * 44
+SIG = 'B' * 85
+
+
+def now(minutes=0):
+    return (datetime.now(timezone.utc) + timedelta(minutes=minutes)).isoformat()
+
+
+def mode(name, **over):
+    data = dict(executionMode=name, qualification='QUALIFIED',
+                agents=[dict(id=f'M0{i}', trades=0) for i in range(1, 5)],
+                tokens=[], positions=[], trades=[], history=[])
+    data.update(over)
+    return data
+
+
+def projection(**over):
+    doc = dict(schema='iv-sol-observatory/v1', asOf=now(), revision='local-test',
+               provenance='synthetic browser fixture', qualification='QUALIFIED',
+               modes={'PAPER': mode('PAPER'), 'REAL': mode('REAL')})
+    doc.update(over)
+    return doc
+
+
+def with_trade(real=False):
+    token = dict(agentId='M01', mint=MINT, symbol='TEST', trades=3, avgEntryUsd=0.5,
+                 realizedPnlUsd=12.5, unrealizedPnlUsd=-1.25, lastTradeAt=now())
+    trade = dict(agentId='M01', mint=MINT, symbol='TEST', at=now(), side='BUY', valueUsd=100)
+    if real:
+        trade.update(signature=SIG, finality='finalized')
+    else:
+        trade.update(evidenceId='ev_test_1')
+    return projection(modes={
+        'PAPER': mode('PAPER', tokens=[token], trades=[] if real else [trade]),
+        'REAL': mode('REAL', tokens=[token], trades=[trade] if real else []),
+    })
+
+
+def with_records():
+    doc = with_trade()
+    doc['modes']['PAPER']['publicRecords'] = [
+        dict(agentId='M01', mint=MINT, category='Traded', publication='APPROVED', at=now(-60),
+             title='Entry thesis', summary='Entered on momentum confirmation.'),
+        dict(agentId='M01', mint=MINT, category='Traded', publication='APPROVED', at=now(-10),
+             title='Position review', summary='Held through the pullback.'),
+        dict(agentId='M01', mint=MINT, category='Watching', publication='APPROVED', at=now(),
+             title='Watching note', summary='Must not appear.'),
+        dict(agentId='M01', mint='B' * 44, category='Traded', publication='APPROVED', at=now(),
+             title='Other mint', summary='Must not appear.'),
+        dict(agentId='M02', mint=MINT, category='Traded', publication='APPROVED', at=now(),
+             title='Other agent', summary='Must not appear.'),
+        dict(agentId='M01', mint=MINT, category='Traded', publication='DRAFT', at=now(),
+             title='Draft', summary='Must not appear.'),
+    ]
+    return doc
+
+
+class Harness:
+    def __init__(self, pw, body=None):
+        self.state = dict(config=True, body=body)
+        self.browser = pw.chromium.launch(channel='chrome', chromium_sandbox=True)
+        self.page = self.browser.new_page()
+        self.page.route('**/*', self.route)
+        self.page.goto('https://localhost/index.html')
+        self.page.wait_for_load_state('networkidle')
+
+    def route(self, route):
+        path = route.request.url.split('/')[-1]
+        if path in ('index.html', 'room.css', 'room.js', 'favicon.svg'):
+            route.fulfill(path=root / path)
+        elif path == 'observatory-config.json':
+            route.fulfill(json={'projectionUrl': '/observatory.json'})
+        elif path == 'observatory.json':
+            if self.state['body'] is None:
+                route.fulfill(status=404, body='')
+            else:
+                route.fulfill(json=self.state['body'])
+        else:
+            route.fulfill(status=404, body='')
+
+    def refresh(self):
+        self.page.evaluate('refresh()')
+
+    def room_source(self):
+        return self.page.evaluate("() => fetch('/room.js').then(r => r.text())")
+
+    def close(self):
+        self.browser.close()
