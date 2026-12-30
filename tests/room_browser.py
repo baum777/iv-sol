@@ -256,6 +256,22 @@ def test_workspace_empty():
         h.close()
 
 
+def test_d03_statement():
+    with sync_playwright() as pw:
+        h = Harness(pw)
+        p = h.page
+
+        inside = p.locator('#proof #inside').inner_text()
+        assert 'Independent research peer · No veto or trading authority' in inside
+        for name in ['Findings', 'Competing hypotheses', 'Evaluation', 'Proposals']:
+            assert name in inside, name
+
+        ids = p.evaluate("() => [...document.querySelectorAll('#agents .aid')].map(e => e.textContent)")
+        assert ids == ['M01', 'M02', 'M03', 'M04'], ids
+        assert 'D03' not in p.locator('#rewards .rlegend').inner_text()
+        h.close()
+
+
 if __name__ == '__main__':
     test_damping()
     test_room_states()
@@ -263,4 +279,5 @@ if __name__ == '__main__':
     test_canvas_a11y()
     test_why_rows()
     test_workspace_empty()
-    print('room: damping, state signals, arrival, accessibility and why rows passed')
+    test_d03_statement()
+    print('room: all room and transparency checks passed')
