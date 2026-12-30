@@ -191,7 +191,11 @@ function workspace(){
   }
   box.append(el)
  }
- if(box.children.length===1)box.append(make('p','',category==='Traded'&&d?'No trades reported for '+a.name+'.':'No public entries available for '+id+' / '+category+'.'))
+ if(box.children.length===1){
+  const note=make('p','empty-note')
+  note.append(make('strong','',category==='Traded'&&d?'No trades reported for '+a.name:'No public entries available for '+id+' / '+category),make('span','',category==='Traded'?'Approved decision summaries for every token this agent traded.':'Approved public entries of this category, published by the agent.'),make('span','why','Why it is empty · '+(d?'no approved entry of this category is published.':'no qualified report is connected.')),make('span','when','When it fills · as soon as the agent publishes an approved entry.'))
+  box.append(note)
+ }
 }
 $('measure').onchange=()=>{
  $('chart').setAttribute('aria-label',$('measure').selectedOptions[0].text+' by agent')
@@ -216,7 +220,11 @@ function treasury(){
  }
  box.replaceChildren(controls,make('p','',policy?'Target shares only · Select a band to inspect its allocation.':'Creator fees, trading profits, wallet distribution and inference funding · Finalized USD transfers only'))
  history.replaceChildren()
- if(!links.length){box.append(make('p','','No verified transfers available.'));return}
+ if(!links.length){
+  const note=make('p','empty-note')
+  note.append(make('strong','','No verified transfers available'),make('span','','Creator fees, trading profits, wallet distribution and inference funding appear here as finalized USD transfers with a Solscan receipt.'),make('span','why','Why it is empty · '+(projection?.modes.REAL?'no finalized transfer is reported.':'no qualified REAL report is connected.')),make('span','when','When it fills · as soon as a finalized transfer is reported (checked every 30 s).'))
+  box.append(note);return
+ }
  const total=links.reduce((n,l)=>n+l.value,0),height=Math.max(280,links.length*40)
  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
  svg.setAttribute('viewBox','0 0 820 '+height)

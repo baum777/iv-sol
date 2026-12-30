@@ -211,9 +211,56 @@ def test_canvas_a11y():
         h.close()
 
 
+def test_why_rows():
+    with sync_playwright() as pw:
+        h = Harness(pw, body=with_records())
+        p = h.page
+
+        assert p.locator('#trade-rows tr.why-row').count() == 1
+        assert p.locator('#trade-rows tr.why-row summary').inner_text() == 'Why'
+        p.locator('#trade-rows tr.why-row summary').first.click()
+        body = p.locator('#trade-rows tr.why-row .body').inner_text()
+        assert 'Position review' in body and 'Held through the pullback.' in body
+        assert 'Entry thesis' in body and 'Entered on momentum confirmation.' in body
+        assert body.index('Position review') < body.index('Entry thesis'), body
+        for forbidden in ['Watching note', 'Other mint', 'Other agent', 'Draft']:
+            assert forbidden not in body, forbidden
+
+        assert p.evaluate("() => [...document.querySelectorAll('#trade-rows tr')].every(tr => tr.tabIndex < 0)")
+        assert p.evaluate("() => document.querySelector('#trade-rows tr.why-row summary').tabIndex") == 0
+
+        h.state['body'] = with_trade()
+        h.refresh()
+        p.locator('#trade-rows tr.why-row summary').first.click()
+        assert p.locator('#trade-rows tr.why-row .body').inner_text().strip() == 'No decision summary published.'
+        h.close()
+
+
+def test_workspace_empty():
+    with sync_playwright() as pw:
+        h = Harness(pw)
+        p = h.page
+
+        p.locator('#keys button').first.click()
+        records = p.locator('#records').inner_text()
+        assert 'No public entries available for M01 / Traded' in records
+        assert 'Why it is empty · no qualified report is connected.' in records
+        assert 'When it fills · as soon as the agent publishes an approved entry.' in records
+
+        p.locator('#rewards summary').click()
+        p.locator('#flows .control button').nth(1).click()
+        flows = p.locator('#flows').inner_text()
+        assert 'No verified transfers available' in flows
+        assert 'Why it is empty · no qualified REAL report is connected.' in flows
+        assert 'When it fills · as soon as a finalized transfer is reported (checked every 30 s).' in flows
+        h.close()
+
+
 if __name__ == '__main__':
     test_damping()
     test_room_states()
     test_arrival()
     test_canvas_a11y()
-    print('room: damping, state signals, arrival and canvas accessibility passed')
+    test_why_rows()
+    test_workspace_empty()
+    print('room: damping, state signals, arrival, accessibility and why rows passed')
