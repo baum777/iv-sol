@@ -225,6 +225,7 @@ def test_why_rows():
         assert body.index('Position review') < body.index('Entry thesis'), body
         for forbidden in ['Watching note', 'Other mint', 'Other agent', 'Draft']:
             assert forbidden not in body, forbidden
+        assert p.evaluate("() => getComputedStyle(document.querySelector('#trade-rows tr.why-row .body')).whiteSpace") == 'normal'
 
         assert p.evaluate("() => [...document.querySelectorAll('#trade-rows tr')].every(tr => tr.tabIndex < 0)")
         assert p.evaluate("() => document.querySelector('#trade-rows tr.why-row summary').tabIndex") == 0
@@ -253,6 +254,14 @@ def test_workspace_empty():
         assert 'No verified transfers available' in flows
         assert 'Why it is empty · no qualified REAL report is connected.' in flows
         assert 'When it fills · as soon as a finalized transfer is reported (checked every 30 s).' in flows
+
+        # MODE UNAVAILABLE — wie F6 in states_browser.py
+        h.state['body'] = projection(modes={'PAPER': mode('PAPER')})
+        h.refresh()
+        p.locator('[data-mode="REAL"]').first.click()
+        p.locator('#keys button').first.click()
+        records = p.locator('#records').inner_text()
+        assert 'Why it is empty · this mode has no qualified report yet.' in records
         h.close()
 
 
@@ -272,6 +281,39 @@ def test_d03_statement():
         h.close()
 
 
+def test_room_acceptance():
+    with sync_playwright() as pw:
+        h = Harness(pw)
+        p = h.page
+
+        # A6 — der Raum zeigt nie Größe
+        source = p.evaluate("() => frame.toString()")
+        assert 'pnl' not in source.lower(), 'frame() darf nicht von PnL abhängen'
+        assert 'usd(' not in source
+        assert 'realizedPnlUsd' not in source
+        assert 'equityUsd' not in source
+        assert 'drawdownPct' not in source
+
+        # A5 — offline kein Partikelfluss
+        p.wait_for_timeout(700)
+        assert p.evaluate("() => roomState().flow") is False
+        assert p.evaluate("() => particles") == 0
+
+        # A7 — jede Trade-Zeile führt zum Beleg oder zur ehrlichen Abwesenheit
+        h.state['body'] = with_records()
+        h.refresh()
+        trades = p.locator('#trade-rows tr:not(.why-row)').count()
+        why = p.locator('#trade-rows tr.why-row').count()
+        assert trades == 1 and why == trades, (trades, why)
+        for i in range(why):
+            p.locator('#trade-rows tr.why-row summary').nth(i).click()
+            body = p.locator('#trade-rows tr.why-row .body').nth(i).inner_text().strip()
+            assert body, 'jede Warum-Zeile braucht Inhalt'
+        assert p.locator('#trade-rows tr:not(.why-row) a[href^="https://solscan.io"]').count() == 0
+        assert p.locator('#trade-rows tr:not(.why-row)').first.inner_text().strip()
+        h.close()
+
+
 if __name__ == '__main__':
     test_damping()
     test_room_states()
@@ -280,4 +322,5 @@ if __name__ == '__main__':
     test_why_rows()
     test_workspace_empty()
     test_d03_statement()
+    test_room_acceptance()
     print('room: all room and transparency checks passed')
