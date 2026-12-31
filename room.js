@@ -269,3 +269,27 @@ function treasury(){
  box.append(svg);inspect(selected?routeIndex:-1)
 }
 select(-1)
+function launchFees(){
+ const box=$("launch-fees-body")
+ if(!box)return
+ const api=globalThis.SOL_LAUNCH_FEE_POLICY
+ const show=m=>box.replaceChildren(make("p","sub",m))
+ if(!api){show("Launch fee policy unavailable.");return}
+ let v
+ try{
+  const errors=api.validate()
+  if(!Array.isArray(errors))throw new Error("no error list")
+  if(errors.length){show("Launch fee policy invalid: "+errors.join("; "));return}
+  v=api.view()
+  if(!v||!Array.isArray(v.rows))throw new Error("no rows")
+ }catch(e){show("Launch fee policy unavailable.");return}
+ const bar=make("div","allocation")
+ bar.setAttribute("aria-label",v.rows.map(r=>r.pct+"% "+r.label).join(", "))
+ for(const r of v.rows){const s=make("span");s.style.flex=String(r.pct);bar.append(s)}
+ const legend=make("div","rlegend")
+ for(const r of v.rows){const item=make("span");item.append(make("b","",r.pct+"%"),document.createTextNode(" "+r.label));legend.append(item)}
+ const meta=make("p","sub",v.policyId+" · v"+v.policyVersion+" · "+v.chain+" · "+v.assets.intake+" → "+v.assets.distribution+" · "+v.basis)
+ const published=Array.isArray(v.receipts)&&v.receipts.length>0
+ const receipts=make("p","sub",published?"Verified receipts published.":"No verified receipts published.")
+ box.replaceChildren(bar,legend,meta,receipts)
+}
