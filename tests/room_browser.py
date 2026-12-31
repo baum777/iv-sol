@@ -273,13 +273,10 @@ def test_workspace_empty():
         assert 'Why it is empty · no qualified REAL report is connected.' in flows
         assert 'When it fills · as soon as a finalized transfer is reported (checked every 30 s).' in flows
 
-        # MODE UNAVAILABLE — wie F6 in states_browser.py
+        # A PAPER-only projection cannot offer a REAL switch.
         h.state['body'] = projection(modes={'PAPER': mode('PAPER')})
         h.refresh()
-        p.locator('[data-mode="REAL"]').first.click()
-        p.locator('#keys button').first.click()
-        records = p.locator('#records').inner_text()
-        assert 'Why it is empty · this mode has no qualified report yet.' in records
+        assert p.locator('[data-mode="REAL"]').is_hidden()
         h.close()
 
 
@@ -367,7 +364,7 @@ def test_launch_fees_panel():
         h = Harness(pw)
         p = h.page
         legend = p.locator('#launch-fees-body .rlegend > span').all_inner_texts()
-        assert legend == ['20% Owner', '60% Handelskapital', '20% Inferenzbudget'], legend
+        assert legend == ['20% Owner', '60% Trading capital', '20% Inference budget'], legend
         key = p.locator('#launch-fees .ph .k')
         assert key.text_content() == 'SOL launch policy'
         assert key.inner_text() == 'SOL LAUNCH POLICY'
