@@ -77,8 +77,8 @@ def with_meta_records():
 
 
 class Harness:
-    def __init__(self, pw, body=None):
-        self.state = dict(config=True, body=body)
+    def __init__(self, pw, body=None, policy=True):
+        self.state = dict(config=True, body=body, policy=policy)
         self.browser = pw.chromium.launch(channel='chrome', chromium_sandbox=True)
         self.page = self.browser.new_page()
         self.page.route('**/*', self.route)
@@ -88,6 +88,8 @@ class Harness:
     def route(self, route):
         path = route.request.url.split('/')[-1]
         if path in ('index.html', 'room.css', 'room.js', 'favicon.svg'):
+            route.fulfill(path=root / path)
+        elif path == 'launch-fee-policy.js' and self.state['policy']:
             route.fulfill(path=root / path)
         elif path == 'observatory-config.json':
             route.fulfill(json={'projectionUrl': '/observatory.json'})
@@ -359,6 +361,29 @@ def test_d03_records_render_only_in_their_own_meta_tabs():
         h.close()
 
 
+def test_launch_fees_panel():
+    """The SOL launch block renders the policy module and degrades to a stated fallback."""
+    with sync_playwright() as pw:
+        h = Harness(pw)
+        p = h.page
+        legend = p.locator('#launch-fees-body .rlegend > span').all_inner_texts()
+        assert legend == ['20% Owner', '60% Handelskapital', '20% Inferenzbudget'], legend
+        key = p.locator('#launch-fees .ph .k')
+        assert key.text_content() == 'SOL launch policy'
+        assert key.inner_text() == 'SOL LAUNCH POLICY'
+        assert p.locator('#launch-fees-body p.sub').last.inner_text() == 'No verified receipts published.'
+        assert 'Verified receipts published.' not in p.locator('#launch-fees-body').inner_text()
+        h.close()
+
+        h2 = Harness(pw, policy=False)
+        errors = []
+        h2.page.on('pageerror', lambda e: errors.append(str(e)))
+        h2.refresh()
+        assert h2.page.locator('#launch-fees-body').inner_text().strip() == 'Launch fee policy unavailable.'
+        assert errors == [], errors
+        h2.close()
+
+
 def test_room_acceptance():
     with sync_playwright() as pw:
         h = Harness(pw)
@@ -403,5 +428,6 @@ if __name__ == '__main__':
     test_a_token_row_the_page_rejects_leaves_the_room_dark()
     test_d03_statement()
     test_d03_records_render_only_in_their_own_meta_tabs()
+    test_launch_fees_panel()
     test_room_acceptance()
     print('room: all room and transparency checks passed')
