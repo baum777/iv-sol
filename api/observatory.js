@@ -28,7 +28,11 @@ module.exports = async function observatory(req, res) {
     const doc = JSON.parse(Buffer.concat(chunks).toString())
     const age = Date.now() - Date.parse(doc.asOf)
     stage = 'timestamp'
-    if (!(age >= 0 && age <= 300000)) throw Error()
+    if (!Number.isFinite(age) || age < 0) throw Error()
+    if (age > 300000) {
+      stage = 'expired'
+      throw Error()
+    }
     stage = 'schema'
     if (doc.schema !== 'iv-sol-observatory/v1' || doc.qualification !== 'QUALIFIED') throw Error()
     stage = 'mode'

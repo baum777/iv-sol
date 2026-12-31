@@ -284,12 +284,15 @@ function launchFees(){
   if(!v||!Array.isArray(v.rows))throw new Error("no rows")
  }catch(e){show("Launch fee policy unavailable.");return}
  const bar=make("div","allocation")
- bar.setAttribute("aria-label",v.rows.map(r=>r.pct+"% "+r.label).join(", "))
- for(const r of v.rows){const s=make("span");s.style.flex=String(r.pct);bar.append(s)}
+ const rows=v.rows.map(r=>({...r,label:({trading:"Trading capital",inference:"Inference budget"})[r.id]||r.label}))
+ bar.setAttribute("aria-label",rows.map(r=>r.pct+"% "+r.label).join(", "))
+ for(const r of rows){const s=make("span");s.style.flex=String(r.pct);bar.append(s)}
  const legend=make("div","rlegend")
- for(const r of v.rows){const item=make("span");item.append(make("b","",r.pct+"%"),document.createTextNode(" "+r.label));legend.append(item)}
+ for(const r of rows){const item=make("span");item.append(make("b","",r.pct+"%"),document.createTextNode(" "+r.label));legend.append(item)}
  const meta=make("p","sub",v.policyId+" · v"+v.policyVersion+" · "+v.chain+" · "+v.assets.intake+" → "+v.assets.distribution+" · "+v.basis)
  const published=Array.isArray(v.receipts)&&v.receipts.length>0
  const receipts=make("p","sub",published?"Verified receipts published.":"No verified receipts published.")
- box.replaceChildren(bar,legend,meta,receipts)
+ const detail=make("details")
+ detail.append(make("summary","","Policy details"),meta)
+ box.replaceChildren(bar,legend,detail,receipts)
 }

@@ -59,7 +59,7 @@ class Harness:
     def fulfill_projection(self, route):
         body = self.state['body']
         if body is None:
-            route.fulfill(status=404, body='')
+            route.fulfill(status=503, headers=self.state.get('headers', {}), body='')
         elif isinstance(body, str):
             route.fulfill(status=self.state['status'], body=body, content_type='application/json')
         else:
@@ -124,14 +124,28 @@ def test_causes():
         h.refresh()
         assert h.banner() == 'The report timestamp is invalid.'
 
+        h.state['body'] = None
+        for stage, message in [('expired', 'The last report is older than five minutes.'),
+                               ('timestamp', 'The report timestamp is invalid.')]:
+            h.state['headers'] = {'X-Projection-Stage': stage}
+            h.refresh()
+            assert h.banner() == message
+            assert h.page.locator('#copy-mint').is_disabled()
+
         # F6 — Modus nicht qualifiziert
         h.state['body'] = projection(modes={'PAPER': mode('PAPER')})
         h.refresh()
         assert h.status() == 'QUALIFIED PROJECTION'
         assert h.banner() == ''
-        h.page.locator('[data-mode="REAL"]').first.click()
-        assert h.status() == 'MODE UNAVAILABLE'
-        assert h.banner() == 'This mode has no qualified report yet. Switch to PAPER/REAL to compare.'
+        assert h.page.locator('[data-mode="REAL"]').is_hidden()
+        h.state['body'] = projection()
+        h.refresh()
+        h.page.locator('[data-mode="REAL"]').click()
+        assert h.page.locator('[data-mode="REAL"]').get_attribute('aria-pressed') == 'true'
+        h.state['body'] = projection(modes={'PAPER': mode('PAPER')})
+        h.refresh()
+        assert h.page.locator('[data-mode="REAL"]').is_hidden()
+        assert h.page.locator('[data-mode="PAPER"]').get_attribute('aria-pressed') == 'true'
 
         # qualifiziert — kein Banner
         h.page.locator('[data-mode="PAPER"]').first.click()
@@ -160,43 +174,34 @@ def test_architecture():
         p = h.page
 
         nav = p.evaluate("() => [...document.querySelectorAll('.nav a')].map(a => [a.getAttribute('href'), a.textContent])")
-        assert nav == [['#system', 'System'], ['#benefit', 'Benefit'], ['#performance', 'Performance'],
-                       ['#proof', 'Proof'], ['#token', 'Token']], nav
+        assert nav == [['#system','Minds'],['#performance','Observatory'],['#proof','Proof'],['#benefit','Economy'],['#token','$IV']], nav
         assert p.evaluate("() => ['system','benefit','performance','proof','token'].every(id => document.getElementById(id))")
 
         assert p.locator('.sec-head').count() == 5
-        assert p.locator('#system .cards .card').count() == 3
-        assert p.locator('#benefit .cards .card').count() == 4
+        assert p.locator('#system .cards .card').count() == 4
+        assert p.locator('#benefit #rewards .rlegend span').count() == 5
         assert p.locator('#token .cards .card').count() == 3
         assert p.locator('#token #copy-mint').count() == 1
         assert p.locator('#token #mint-label').count() == 1
         assert p.locator('header #copy-mint').count() == 0
         assert p.locator('#performance #asof').count() == 1
         assert p.locator('#proof #inside .ws div').count() == 4
-        assert p.locator('#token .notdo div').count() == 4
+        assert p.locator('#token a[href="https://x.com/iv_thefourth"]').count() == 1
+        assert p.locator('#performance').evaluate("e => e.classList.contains('quiet')")
+        assert p.locator('#proof details').first.evaluate('e => !e.open')
 
         text = p.locator('body').inner_text()
         for sentence in [
-            'Four autonomous agents trade on Solana. This page shows what they did — and whether it is proven.',
-            'FIRE, WATER, AIR and EARTH trade independently. D03 reviews — it never trades.',
-            'PAPER: every execution carries an evidence ID. REAL: every execution carries a finalized Solana signature.',
-            '$IV links the four agents to the desk. Where value goes is defined in section 02.',
-            'How does trading turn into value — and where does it go?',
-            'Only finalized REAL transfers count as value. The split below is the constitution\'s target, not a payout.',
-            '[To be confirmed: what $IV holders receive, who qualifies, and when.]',
-            'What the desk has achieved',
-            'Every row has a source',
-            'PAPER rows link to an evidence ID. REAL rows link to a finalized Solana transaction. Nothing is interpolated.',
-            'This page is read-only. It never connects a wallet and never signs anything.',
+            'Four AI agents explore Solana markets.',
+            'D03 tests competing hypotheses without a vote, veto or trading authority.',
+            'Trading profits have a separate proposed split.',
+            'No distribution has been verified.',
+            'PAPER tracks simulated trades.',
             'Why an agent entered or left a position.',
             'What each agent currently expects to happen.',
             'Selection, origin, modifications, evaluation.',
             'Findings, competing hypotheses, evaluation, proposals. No veto, no trading authority.',
-            'This page never asks for a wallet or a signature.',
-            'No trade, transfer or signing operation is offered here.',
-            'Allocation is shown as a target, never as a return or APY.',
-            'Missing or stale reports are shown as missing, never as zero.',
-            '[To be confirmed: how holders participate and what they receive.]',
+            'No wallet connection, signatures or transactions. No yield or APY promised.',
         ]:
             assert sentence in text, sentence
         assert text.count('APY') == 1, text.count('APY')
@@ -206,7 +211,7 @@ def test_architecture():
         assert p.locator('#chip-performance').inner_text().strip().upper() == 'OFFLINE'
         assert p.locator('#chip-proof').inner_text().strip().upper() == 'OFFLINE'
         assert p.locator('#chip-token').inner_text().strip().upper() == 'UNVERIFIED'
-        assert p.locator('#chip-value').inner_text().strip().upper() == 'OFFLINE'
+        assert 'To be confirmed' not in text
 
         h.state['body'] = projection()
         h.refresh()
@@ -214,8 +219,7 @@ def test_architecture():
         assert p.locator('#chip-performance').inner_text().strip().upper() == 'VERIFIED'
         assert p.locator('#chip-proof').inner_text().strip().upper() == 'VERIFIED'
         assert p.locator('#chip-token').inner_text().strip().upper() == 'UNVERIFIED'
-        assert p.locator('#chip-value').inner_text().strip().upper() == 'VERIFIED'
-        assert 'no transfers reported' in p.locator('#value-src').inner_text()
+        assert p.locator('#benefit .chip.verified').count() == 0
 
         h.state['body'] = projection(token=dict(verified=True, mint=USDC))
         h.refresh()
@@ -276,8 +280,8 @@ def test_metrics_source_line():
 
         h.state['body'] = projection(modes={'PAPER': mode('PAPER')})
         h.refresh()
-        p.locator('[data-mode="REAL"]').first.click()
-        assert 'this mode has no qualified report yet.' in p.locator('#metrics-src').inner_text()
+        assert p.locator('[data-mode="REAL"]').is_hidden()
+        assert 'qualified projection' in p.locator('#metrics-src').inner_text()
         h.close()
 
 
@@ -335,9 +339,8 @@ def test_status_pill():
 
         h.state['body'] = projection(modes={'PAPER': mode('PAPER')})
         h.refresh()
-        p.locator('[data-mode="REAL"]').first.click()
-        assert p.evaluate("() => document.getElementById('why-mode').classList.contains('current')")
-        assert p.locator('#status-live').text_content() == 'MODE UNAVAILABLE'
+        assert p.locator('[data-mode="REAL"]').is_hidden()
+        assert p.locator('#status-live').text_content() == 'QUALIFIED PROJECTION'
         h.close()
 
 
@@ -478,17 +481,13 @@ def test_chip_coverage():
         h.page.wait_for_load_state('networkidle')
         p = h.page
 
-        for selector in ['#system .cards .card', '#benefit .cards .card',
-                         '#token .cards .card', '#token .notdo div']:
-            counts = p.evaluate("sel => [...document.querySelectorAll(sel)].map(el => el.querySelectorAll('.chip').length)", selector)
-            assert counts and all(c == 1 for c in counts), (selector, counts)
+        assert p.locator('#system .card .chip').count() == 0
+        assert p.locator('#token .card .chip').count() == 1
 
         assert p.evaluate("() => document.querySelector('#token .cards .card .src').textContent.trim() === 'Source · backend mint verification'")
         assert p.locator('#chip-mint').inner_text().strip().upper() == 'UNVERIFIED'
         assert p.evaluate("() => getComputedStyle(document.querySelector('#chip-mint')).textTransform") == 'uppercase'
-        assert p.locator('#token .notdo .chip').count() == 4
-        assert p.evaluate("() => [...document.querySelectorAll('#token .notdo .chip')].every(c => c.classList.contains('verified'))")
-        assert p.evaluate("() => [...document.querySelectorAll('#token .notdo .src')].every(s => s.textContent.trim() === 'This page · read-only build')")
+        assert p.locator('footer').inner_text().lower().count('no wallet connection') == 1
 
         h.state['body'] = projection(token=dict(verified=True, mint=USDC))
         h.refresh()
