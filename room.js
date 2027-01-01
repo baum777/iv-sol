@@ -201,24 +201,27 @@ $('measure').onchange=()=>{
  $('chart').setAttribute('aria-label',$('measure').selectedOptions[0].text+' by agent')
  draw()
 }
-let routeIndex=-1,flowView='Policy targets'
+let routeIndex=-1,flowView='SOL proposal'
 function treasury(){
  const box=$('flows'),history=$('history'),d=projection?.modes.REAL
  const txs=(Array.isArray(d?.flows)?d.flows:[]).filter(t=>t?.finality==='finalized'&&sig(t.signature)&&validDate(t.at)&&validNumber(t.valueUsd)&&t.valueUsd>0&&[t.from,t.to].every(s=>typeof s==='string'&&s.trim()&&s.length<=64))
- const policy=flowView==='Policy targets'
+ const policy=flowView==='SOL proposal'
  const links=[]
- if(policy) ['Agents','Treasury','Liquidity','Burn','Loyalty'].forEach((to,i)=>links.push({from:'Eligible profit',to,value:[40,5,30,10,15][i]}))
+ if(policy) for(const item of document.querySelectorAll('#rewards .rlegend span')){
+  const share=item.querySelector('b').textContent
+  links.push({from:'Eligible profit',to:item.textContent.slice(share.length).trim(),value:parseInt(share,10)})
+ }
  else for(const t of txs){
   let link=links.find(l=>l.from===t.from&&l.to===t.to)
   if(!link){link={from:t.from,to:t.to,value:0};links.push(link)}
   link.value+=t.valueUsd
  }
  const controls=make('div','control')
- for(const v of ['Policy targets','REAL transfers']){
+ for(const v of ['SOL proposal','REAL transfers']){
   const b=make('button','',v);b.setAttribute('aria-pressed',v===flowView)
   b.onclick=()=>{flowView=v;routeIndex=-1;treasury()};controls.append(b)
  }
- box.replaceChildren(controls,make('p','',policy?'Target shares only · Select a band to inspect its allocation.':'Creator fees, trading profits, wallet distribution and inference funding · Finalized USD transfers only'))
+ box.replaceChildren(controls,make('p','',policy?'Proposed shares only · Select a band to inspect its allocation.':'Creator fees, trading profits, wallet distribution and inference funding · Finalized USD transfers only'))
  history.replaceChildren()
  if(!links.length){
   const note=make('p','empty-note')
@@ -240,7 +243,7 @@ function treasury(){
   routeIndex=i
   Array.from(svg.querySelectorAll('g')).forEach((g,j)=>g.classList.toggle('chosen',j===i))
   const l=links[i]
-  history.replaceChildren(make('strong','',l?l.from+' → '+l.to+' · '+fmt(l.value)+(policy?' target':''):(policy?'Allocation policy':'Transaction history')))
+  history.replaceChildren(make('strong','',l?l.from+' → '+l.to+' · '+fmt(l.value)+(policy?' proposed':''):(policy?'Proposed allocation':'Transaction history')))
   if(!policy)for(const t of txs.filter(t=>!l||l.from===t.from&&l.to===t.to).sort((a,b)=>Date.parse(b.at)-Date.parse(a.at))){
    const el=make('article','',date(t.at)+' · '+t.from+' → '+t.to+' · '+usd(t.valueUsd)+' ')
    const a=make('a','','Solscan ↗');a.href='https://solscan.io/tx/'+t.signature;a.target='_blank';a.rel='noopener';el.append(a);history.append(el)
